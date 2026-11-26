@@ -221,8 +221,7 @@ namespace SimDataManager
                     try
                     {
                         context.Response.ContentType = "text/html; charset=utf-8";
-                        string responseHtml = "<html><head><meta charset=\"utf-8\"/><title>SimAddon</title></head><body style=\"font-family:Arial,Arial,sans-serif;margin:40px;text-align:center;\">" +
-                                              "<h2>Connexion détectée</h2><p>Vous pouvez fermer cette fenêtre et revenir à SimAddon.</p></body></html>";
+                        string responseHtml = BuildLoginSuccessHtml(BASEURL, Random.Shared.Next());
                         byte[] buffer = Encoding.UTF8.GetBytes(responseHtml);
                         context.Response.ContentLength64 = buffer.Length;
                         await context.Response.OutputStream.WriteAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
@@ -241,6 +240,52 @@ namespace SimDataManager
                 // Return the token we stored (may be the original state if server did not include a different token)
                 return SessionToken;
             }
+        }
+
+        // Photos d'avions publiées par le site (dossier assets/images), tirées au hasard
+        private static readonly string[] LoginPagePhotos = { "A319.jpg", "Toliss A321.jpg", "DC3.png", "opliner.jpg" };
+
+        /// <summary>
+        /// Page affichée dans le navigateur après la connexion : logo, icône d'onglet et photo
+        /// d'avion chargés depuis le site. Si l'adresse du site n'est pas valide, la page reste
+        /// lisible, sans image.
+        /// </summary>
+        public static string BuildLoginSuccessHtml(string baseUrl, int seed)
+        {
+            string site = null;
+            if (Uri.TryCreate((baseUrl ?? string.Empty).Trim(), UriKind.Absolute, out Uri uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            {
+                site = uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/";
+            }
+
+            string Img(string file) => WebUtility.HtmlEncode(site + "assets/images/" + Uri.EscapeDataString(file));
+            string photo = LoginPagePhotos[(int)((uint)seed % (uint)LoginPagePhotos.Length)];
+
+            var sb = new StringBuilder();
+            sb.Append("<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"/>");
+            sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>");
+            sb.Append("<title>SimAddon - Connexion réussie</title>");
+            if (site != null)
+                sb.Append("<link rel=\"icon\" type=\"image/png\" href=\"").Append(Img("favicon-16x16.png")).Append("\"/>");
+            sb.Append("<style>");
+            sb.Append("body{margin:0;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:#f7f7fa;color:#222;text-align:center}");
+            sb.Append("header{background:#004080;padding:14px}");
+            sb.Append("header img{height:64px;max-width:90%}");
+            sb.Append("main{max-width:760px;margin:0 auto;padding:24px 16px}");
+            sb.Append("h1{color:#004080;font-size:1.8em;margin:.4em 0}");
+            sb.Append(".photo{width:100%;max-height:420px;object-fit:cover;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.2);margin:16px 0}");
+            sb.Append("p{font-size:1.1em;margin:.5em 0}.en{color:#666;font-size:.95em}");
+            sb.Append("</style></head><body>");
+            if (site != null)
+                sb.Append("<header><img src=\"").Append(Img("logo.png")).Append("\" alt=\"Logo\" onerror=\"this.style.display='none'\"/></header>");
+            sb.Append("<main><h1>&#9992; Connexion réussie</h1>");
+            if (site != null)
+                sb.Append("<img class=\"photo\" src=\"").Append(Img(photo)).Append("\" alt=\"\" onerror=\"this.style.display='none'\"/>");
+            sb.Append("<p>Vous pouvez fermer cet onglet et revenir à SimAddon. Bon vol !</p>");
+            sb.Append("<p class=\"en\">You can close this tab and go back to SimAddon. Have a nice flight!</p>");
+            sb.Append("</main></body></html>");
+            return sb.ToString();
         }
 
         private static int GetFreePort()

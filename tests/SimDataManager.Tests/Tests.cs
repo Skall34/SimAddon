@@ -290,6 +290,26 @@ static class Tests
         Check(!SaveFlightDialog.ChampControleActif(false, false), "mission normale + immat normale -> grisé");
     }
 
+    // ---------------------------------------------------------------- Page du navigateur après connexion (SiteConnection)
+    static void PageConnexionTests()
+    {
+        Console.WriteLine("== 11. SiteConnection.BuildLoginSuccessHtml : logo, icône, photo, adresse du site protégée ==");
+        string h = SiteConnection.BuildLoginSuccessHtml("https://skywings.ovh/", 0);
+        Check(h.Contains("src=\"https://skywings.ovh/assets/images/logo.png\""), "logo du site");
+        Check(h.Contains("rel=\"icon\"") && h.Contains("https://skywings.ovh/assets/images/favicon-16x16.png"), "icône d'onglet");
+        Check(h.Contains("class=\"photo\" src=\"https://skywings.ovh/assets/images/A319.jpg\""), "photo d'avion (tirage 0)");
+        Check(SiteConnection.BuildLoginSuccessHtml("https://skywings.ovh/", 1).Contains("Toliss%20A321.jpg"), "nom de photo avec espace encodé");
+        Check(SiteConnection.BuildLoginSuccessHtml("https://skywings.ovh/", -7).Contains("class=\"photo\""), "tirage négatif sans erreur");
+        Check(h.Contains("Connexion réussie") && h.Contains("revenir à SimAddon"), "message conservé");
+        Check(SiteConnection.BuildLoginSuccessHtml("https://skywings.ovh", 0).Contains("https://skywings.ovh/assets/images/logo.png"), "adresse sans / final");
+        Check(SiteConnection.BuildLoginSuccessHtml("https://exemple.test/skywings/", 0).Contains("https://exemple.test/skywings/assets/images/logo.png"), "site en sous-dossier");
+        string sansSite = SiteConnection.BuildLoginSuccessHtml("", 0);
+        Check(!sansSite.Contains("<img") && !sansSite.Contains("rel=\"icon\"") && sansSite.Contains("Connexion réussie"), "adresse vide : page sans image");
+        Check(!SiteConnection.BuildLoginSuccessHtml("javascript:alert(1)", 0).Contains("javascript:"), "adresse non http refusée");
+        string piege = SiteConnection.BuildLoginSuccessHtml("https://a.test/\"><script>x</script>/", 0);
+        Check(!piege.Contains("<script") && !piege.Contains("\"><s") && !piege.Contains("x</"), "pas d'injection HTML par l'adresse du site");
+    }
+
     static int Main()
     {
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
@@ -301,6 +321,7 @@ static class Tests
         GPSRecorderTests();
         MissionChangementAvionTests();
         ChampControleActifTests();
+        PageConnexionTests();
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;
