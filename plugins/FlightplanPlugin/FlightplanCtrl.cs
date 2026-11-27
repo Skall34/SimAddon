@@ -441,8 +441,10 @@ namespace BushTripPlugin
                     waypointIndex = 0;
                     lastWaypointIndex = 0;
                     bool loaded = false;
+                    // S-31 : extension comparée sans tenir compte de la casse (.XML, .FMS acceptés par la boîte d'ouverture)
+                    string ext = Path.GetExtension(filePath).ToLowerInvariant();
 
-                    if (filePath.EndsWith(".fplan"))
+                    if (ext == ".fplan")
                     {
                         string json = File.ReadAllText(filePath);
                         flightPlan = JsonConvert.DeserializeObject<LittleNavmap>(json);
@@ -456,10 +458,10 @@ namespace BushTripPlugin
                         hidden = true;
                     }
 
-                    if (filePath.EndsWith(".lnmpln"))
+                    if (ext == ".lnmpln")
                     {
                         //set the save file name to store fileplan & current position;
-                        filename = filePath.Replace(".lnmpln", ".fplan");
+                        filename = Path.ChangeExtension(filePath, ".fplan");
 
                         // Remplacez 'FlightPlan' par la classe générée à partir du XSD
                         XmlSerializer serializer = new XmlSerializer(typeof(LittleNavmap));
@@ -476,12 +478,12 @@ namespace BushTripPlugin
                         hidden = false;
                     }
 
-                    if (filePath.EndsWith(".xml"))
+                    if (ext == ".xml")
                     {
                         //https://www.simbrief.com/ofp/flightplans/GMTTGMME_PDF_1760896886.pdf
 
                         //set the save file name to store fileplan & current position;
-                        filename = filePath.Replace(".xml", ".fplan");
+                        filename = Path.ChangeExtension(filePath, ".fplan");
 
                         string pdfName = shortFileName.Replace("XML", "PDF").Replace("xml", "pdf");
 
@@ -507,10 +509,10 @@ namespace BushTripPlugin
 
                     }
 
-                    if (filePath.EndsWith(".fms"))
+                    if (ext == ".fms")
                     {
                         //set the save file name to store fileplan & current position;
-                        filename = filePath.Replace(".fms", ".fplan");
+                        filename = Path.ChangeExtension(filePath, ".fplan");
 
                         string fmsRawData = File.ReadAllText(filePath);
                         try
@@ -533,14 +535,25 @@ namespace BushTripPlugin
                         }
                     }
 
+                    if (!loaded || flightPlan == null || flightPlan.Item == null || flightPlan.Item.Waypoints == null || flightPlan.Item.Waypoints.Length == 0)
+                    {
+                        Logger.WriteLine("Flight plan not loaded (unsupported or empty file) : " + shortFileName);
+                        ShowMsgBox("This file could not be read as a flight plan :\n" + shortFileName, "Error during import", MessageBoxButtons.OK);
+                        return;
+                    }
+
                     //set the flightplan file name in the header for next reload
+                    if (flightPlan.Item.Header == null)
+                    {
+                        flightPlan.Item.Header = new LittleNavmapFlightplanHeader();
+                    }
                     flightPlan.Item.Header.FileName = shortFileName;
 
                     //everything is OK, use the flightplan
                     useFlightPlan();
 
                     //notify the other plugin that a flightplan was loaded if it's not a fplan file
-                    if (loaded && !filePath.EndsWith(".fplan"))
+                    if (loaded && ext != ".fplan")
                     {
                         if (OnSimEvent != null)
                         {
@@ -556,7 +569,8 @@ namespace BushTripPlugin
                 }
                 catch (Exception ex)
                 {
-                    Logger.WriteLine(ex.ToString() + " : " + ex.InnerException.Message);
+                    // S-31 : InnerException peut être null (ex. JSON abîmé) ; l'ancien code plantait ici
+                    Logger.WriteLine(ex.ToString());
                     string innerMessage = ex.InnerException != null ? " : " + ex.InnerException.Message : "";
                     ShowMsgBox(ex.Message + " : " + innerMessage, "Error during import", MessageBoxButtons.OK);
                 }
@@ -830,6 +844,8 @@ namespace BushTripPlugin
                         if ((simbriefPlan != null) && (simbriefPlan.files != null))
                         {
                             SimBriefDirectory = simbriefPlan.files.directory;
+                            // S-34 : nouveau plan, le PDF du briefing précédent ne doit plus être rouvert
+                            tmpPDFfile = string.Empty;
                             SimBriefPdfFileLink = simbriefPlan.files.pdf.link;
                             FS2020Link = simbriefPlan.files.file.Where(f => f.name.Equals("FS2020")).Select(f => f.link).FirstOrDefault();
                             FS2024Link = simbriefPlan.files.file.Where(f => f.name.Equals("FS2024")).Select(f => f.link).FirstOrDefault();
@@ -932,7 +948,8 @@ namespace BushTripPlugin
                                 saveFolder = Path.GetTempPath();
                             }
 
-                            tmpPDFfile = Path.Combine(saveFolder, SimBriefPdfFileLink);
+                            // S-35 : seul le nom du fichier est gardé (comme pour les autres téléchargements)
+                            tmpPDFfile = Path.Combine(saveFolder, Path.GetFileName(SimBriefPdfFileLink));
                             client.DownloadFile(pdfFileName, tmpPDFfile);
                             //open the pdf file
                             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo()

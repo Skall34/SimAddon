@@ -179,7 +179,21 @@ namespace MeteoPlugin
             }
         }
 
+        // S-29/S-30 : appelé depuis des gestionnaires async void ; une donnée inattendue
+        // (METAR, pistes de l'aéroport) ne doit pas fermer SimAddon
         private void displayAirportInfo(string searchItem)
+        {
+            try
+            {
+                displayAirportInfoCore(searchItem);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("Meteo: error while displaying airport info for " + searchItem + " : " + ex.Message);
+            }
+        }
+
+        private void displayAirportInfoCore(string searchItem)
         {
             lbAirportInfo.Items.Clear();
             //show airport information in panel
@@ -231,10 +245,14 @@ namespace MeteoPlugin
                                             VariableWindTimer.Stop();
                                             VariableWindAnimation.Stop();
                                         }
-                                        displayedWindDirection = int.Parse(metarData.Wind.Direction);
-                                        compas1.Headings[1] = displayedWindDirection;
+                                        // S-30 : direction absente ("///05KT") -> on n'affiche pas de direction, sans planter
+                                        if (int.TryParse(metarData.Wind.Direction, out int windDir))
+                                        {
+                                            displayedWindDirection = windDir;
+                                            compas1.Headings[1] = displayedWindDirection;
+                                        }
                                     }
-                                    compas1.NumericValue = int.Parse(metarData.Wind.Speed);
+                                    compas1.NumericValue = int.TryParse(metarData.Wind.Speed, out int windSpeed) ? windSpeed : double.NaN;
                                     compas1.Unit = "Knts";
                                 }
                                 else

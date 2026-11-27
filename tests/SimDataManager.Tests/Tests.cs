@@ -333,6 +333,56 @@ static class Tests
         Check(f != null && f.pauseSeconds == 0, "ancien carnet local sans pauseSeconds : 0");
     }
 
+    // ---------------------------------------------------------------- Corrections de l'audit du 27/11 (S-01, S-06, S-32)
+    static void CorrectionsAuditTests()
+    {
+        Console.WriteLine("== 13. Réponse du site, heures envoyées, fréquences COM1 ==");
+        // S-01 : vol rejeté
+        Check(simData.InterpretFlightResponse(200, "{\"status\":\"success\",\"message\":\"Thank you\"}").Item1, "HTTP 200 + success -> accepté");
+        var rej = simData.InterpretFlightResponse(200, "{\"status\":\"error\",\"message\":\"Vol doublon\"}");
+        Check(!rej.Item1 && rej.Item2 == "Vol doublon", "HTTP 200 + error (ancien site) -> refusé avec le motif");
+        var r422 = simData.InterpretFlightResponse(422, "{\"status\":\"error\",\"message\":\"Heure illisible\"}");
+        Check(!r422.Item1 && r422.Item2 == "Heure illisible", "HTTP 422 -> refusé avec le motif");
+        Check(!simData.InterpretFlightResponse(401, "{\"status\":\"error\",\"message\":\"Session\"}").Item1, "HTTP 401 -> refusé");
+        Check(!simData.InterpretFlightResponse(500, "").Item1, "HTTP 500 sans corps -> refusé, sans exception");
+        var html = simData.InterpretFlightResponse(200, "<html><body>Maintenance</body></html>");
+        Check(!html.Item1 && html.Item2.Contains("local flightbook"), "page HTML (maintenance) -> refusé, vol gardé en local");
+        Check(!simData.InterpretFlightResponse(200, "{\"message\":\"ok\"}").Item1, "status absent -> refusé");
+
+        // S-06 : heure envoyée indépendante de la langue de Windows
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var t = new DateTime(2026, 11, 27, 14, 30, 59);
+            foreach (var c in new[] { "en-US", "fr-CA", "fi-FI", "ko-KR", "fr-FR" })
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(c);
+                Check(SaveFlightDialog.FormatFlightTime(t) == "14:30", "heure en " + c + " -> 14:30");
+            }
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("en-US");
+            Check(SaveFlightDialog.FormatFlightTime(new DateTime(2026, 11, 27, 0, 5, 0)) == "00:05", "minuit et 5 en en-US -> 00:05 (pas 12:05 AM)");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = saved;
+        }
+
+        // S-32 : toutes les fréquences au pas de 25 kHz, passées en float comme le fait le plugin Comm
+        int decal = 0;
+        for (int khz = 118000; khz < 137000; khz += 25)
+        {
+            float f = khz / 1000f;
+            short bcd = simData.FrequencyToBcd(f);
+            int lu = ((bcd >> 12) & 0xF) * 1000 + ((bcd >> 8) & 0xF) * 100 + ((bcd >> 4) & 0xF) * 10 + (bcd & 0xF);
+            if (lu != (khz - 100000) / 10) decal++;
+        }
+        Check(decal == 0, $"760 fréquences 118.000-136.975 : aucune décalée (avant : 152), décalées = {decal}");
+        Check(simData.FrequencyToBcd(121.5f) == 0x2150, "121.500 -> 0x2150");
+        Check(simData.FrequencyToBcd(118.1f) == 0x1810, "118.100 -> 0x1810 (avant : 0x1809)");
+        Check(simData.FrequencyToBcd(122.8f) == 0x2280, "122.800 (UNICOM) -> 0x2280");
+        Check(simData.FrequencyToBcd(136.975f) == 0x3697, "136.975 -> 0x3697 (25 kHz abandonnés, normal pour 0x311A)");
+    }
+
     static int Main()
     {
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
@@ -346,6 +396,7 @@ static class Tests
         ChampControleActifTests();
         PageConnexionTests();
         FlightTimeTests();
+        CorrectionsAuditTests();
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;

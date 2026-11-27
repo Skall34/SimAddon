@@ -200,6 +200,9 @@ namespace FlightRecPlugin
         }
 
         public string GPSTrace { get; set; }
+
+        /// <summary>Heure envoyée au site : toujours "HH:mm" (avant : ToShortTimeString, "2:30 PM" en anglais).</summary>
+        public static string FormatFlightTime(DateTime t) => t.ToString("HH:mm", CultureInfo.InvariantCulture);
         // temps passé en pause dans le simulateur : retiré de la durée envoyée au site (flight_time_seconds)
         public TimeSpan PauseDuration { get; set; } = TimeSpan.Zero;
         public bool IsReservationLocked { get; set; } = false;
@@ -435,11 +438,12 @@ namespace FlightRecPlugin
                         { "immatriculation", Immat },
                         { "departure_icao", DepartureICAO },
                         { "departure_fuel", DepartureFuel.ToString("0.00", CultureInfo.InvariantCulture) },
-                        { "departure_time", DepartureTime.ToShortTimeString()},
+                        // S-06 : format fixe HH:mm, indépendant de la langue de Windows
+                        { "departure_time", FormatFlightTime(DepartureTime) },
                         { "arrival_icao", ArrivalICAO },
                         { "arrival_fuel", ArrivalFuel.ToString("0.00", CultureInfo.InvariantCulture) },
-                        { "arrival_time", ArrivalTime.ToShortTimeString() },
-                        { "note_du_vol", Note.ToString("0.00") },
+                        { "arrival_time", FormatFlightTime(ArrivalTime) },
+                        { "note_du_vol", Note.ToString("0.00", CultureInfo.InvariantCulture) },
                         { "mission", Mission },
                         { "commentaire", Comment },
                         { "payload", Cargo.ToString("0.00", CultureInfo.InvariantCulture) },

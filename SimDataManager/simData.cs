@@ -557,6 +557,39 @@ namespace SimDataManager
             public string message { get; set; }
         }
 
+        /// <summary>
+        /// Interprète la réponse de api_import_vol_direct (S-01) : le vol n'est accepté que si
+        /// le code HTTP est 2xx ET que le JSON dit "success". Les sites d'avant le 27/11/2026
+        /// répondaient HTTP 200 avec status "error" pour un vol rejeté.
+        /// </summary>
+        public static (bool, string) InterpretFlightResponse(int httpStatus, string body)
+        {
+            FlightDataResponse responseData = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(body))
+                    responseData = System.Text.Json.JsonSerializer.Deserialize<FlightDataResponse>(body);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                responseData = null;
+            }
+
+            bool httpOk = httpStatus >= 200 && httpStatus < 300;
+            if (responseData == null)
+            {
+                return (false, httpOk
+                    ? "Unreadable answer from the site (maintenance ?). The flight is kept in the local flightbook."
+                    : $"Site error (HTTP {httpStatus}). The flight is kept in the local flightbook.");
+            }
+            string msg = responseData.message ?? string.Empty;
+            if (!httpOk || !string.Equals(responseData.status, "success", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, string.IsNullOrEmpty(msg) ? $"Flight rejected (HTTP {httpStatus})" : msg);
+            }
+            return (true, msg);
+        }
+
         public async Task<(bool,string)> SendFlightDataToPhpAsync(Dictionary<string, string> flightData)
         {
             if (sessionToken == string.Empty)
@@ -581,17 +614,10 @@ namespace SimDataManager
                 string message = $"Code: {response.StatusCode}\nRéponse brute:{responseContent}";
                 Logger.WriteLine(message);
 
-                //deserialize the response to get the message
-                FlightDataResponse responseData = System.Text.Json.JsonSerializer.Deserialize<FlightDataResponse>(responseContent);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    // Affiche le détail dans le popup
-                    return (false,responseData.message);
-                }
-                Logger.WriteLine("Réponse du serveur : " + responseData.message);
-
-                return (true, responseData.message);
+                // S-01 : un vol rejeté (status "error") n'est plus annoncé comme enregistré
+                var (accepted, serverMessage) = InterpretFlightResponse((int)response.StatusCode, responseContent);
+                Logger.WriteLine("Réponse du serveur : " + (accepted ? "accepté" : "refusé") + " : " + serverMessage);
+                return (accepted, serverMessage);
             }
             catch (Exception ex)
             {
@@ -789,15 +815,27 @@ namespace SimDataManager
             return 100 + integerValue / 100.0f;
         }
 
+        /// <summary>
+        /// Fréquence radio (MHz) vers le BCD FSUIPC à 2 décimales (0x034E, 0x311A) : 121.500 -> 0x2150.
+        /// S-32 : passe par les kHz entiers arrondis ; l'ancien calcul en float tronquait
+        /// (118.100 devenait 118.09 pour une fréquence sur cinq). Le 3e chiffre (25 kHz) est
+        /// abandonné, comme le prévoit FSUIPC pour ces offsets.
+        /// </summary>
+        public static short FrequencyToBcd(double mhz)
+        {
+            int khz = (int)Math.Round(mhz * 1000.0);
+            int integerValue = (khz - 100000) / 10;
+            if (integerValue < 0) integerValue = 0;
+            if (integerValue > 9999) integerValue = 9999;
+            return (short)((((integerValue / 1000) % 10) << 12) |
+                           (((integerValue / 100) % 10) << 8) |
+                           (((integerValue / 10) % 10) << 4) |
+                           (integerValue % 10));
+        }
+
         public void SetCOM1(float newValue)
         {
-            // Convertir la valeur en BCD
-            int integerValue = (int)((newValue-100) * 100);
-            short bcdValue = (short)((((integerValue / 1000) % 10) << 12) |
-                                     (((integerValue / 100) % 10) << 8) |
-                                     (((integerValue / 10) % 10) << 4) |
-                                     (integerValue % 10));
-            COM1.Value = bcdValue;
+            COM1.Value = FrequencyToBcd(newValue);
         }
 
         public float GetCOM1Stdby()
@@ -817,13 +855,7 @@ namespace SimDataManager
 
         public void SetCOM1Stdby(float newValue)
         {
-            // Convertir la valeur en BCD
-            int integerValue = (int)((newValue - 100) * 100);
-            short bcdValue = (short)((((integerValue / 1000) % 10) << 12) |
-                                     (((integerValue / 100) % 10) << 8) |
-                                     (((integerValue / 10) % 10) << 4) |
-                                     (integerValue % 10));
-            COM1Stdby.Value = bcdValue;
+            COM1Stdby.Value = FrequencyToBcd(newValue);
         }
 
         public void SwitchCOM1() {

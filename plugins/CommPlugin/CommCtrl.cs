@@ -12,6 +12,9 @@ namespace CommPlugin
         private float COM1StdbyFrequency = 121.50f; // Default standby frequency
         private float COM1Frequency = 121.50f; // Default COM1 frequency
         private bool gotData = false;
+        // S-33 : vrai pendant que les boutons sont recalés sur les valeurs du simulateur ;
+        // les gestionnaires n'écrivent alors rien dans le simulateur (sinon valeurs intermédiaires envoyées)
+        private bool syncFromSim = false;
         PrivateFontCollection fontCollection;
 
 
@@ -113,24 +116,31 @@ namespace CommPlugin
             lblComStdby.Text = data.COM1StdbyFrequency.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
 
             int squawk = data.squawkCode;
-
-            lblSquawk1.Text = ((squawk / 1000) % 10).ToString(); // Thousands place
-            lblSquawk2.Text = ((squawk / 100) % 10).ToString(); // Hundreds place
-            lblSquawk3.Text = ((squawk / 10) % 10).ToString(); // Tens place
-            lblSquawk4.Text = (squawk % 10).ToString(); // Units place
-            rotaryKnobMode.Value = data.squawkMode; // Set squawk mode
-
-            // Update the rotary knobs with the new values
-            if (!gotData)
+            syncFromSim = true;
+            try
             {
-                rotaryKnob1.Value = (int)Math.Floor(COM1StdbyFrequency);
-                rotaryKnob2.Value = (int)((COM1StdbyFrequency - Math.Floor(COM1StdbyFrequency)) * 1000); // Set the decimal part for rotary knob 2
-                rotaryKnobS1.Value = (squawk / 1000) % 10; // Thousands place
-                rotaryKnobS2.Value = (squawk / 100) % 10; // Hundreds place
-                rotaryKnobS3.Value = (squawk / 10) % 10; // Tens place
-                rotaryKnobS4.Value = squawk % 10; // Units place
+                lblSquawk1.Text = ((squawk / 1000) % 10).ToString(); // Thousands place
+                lblSquawk2.Text = ((squawk / 100) % 10).ToString(); // Hundreds place
+                lblSquawk3.Text = ((squawk / 10) % 10).ToString(); // Tens place
+                lblSquawk4.Text = (squawk % 10).ToString(); // Units place
+                rotaryKnobMode.Value = data.squawkMode; // Set squawk mode
 
-                gotData = true;
+                // Update the rotary knobs with the new values
+                if (!gotData)
+                {
+                    rotaryKnob1.Value = (int)Math.Floor(COM1StdbyFrequency);
+                    rotaryKnob2.Value = (int)Math.Round((COM1StdbyFrequency - Math.Floor(COM1StdbyFrequency)) * 1000); // Set the decimal part for rotary knob 2 (arrondi, S-32)
+                    rotaryKnobS1.Value = (squawk / 1000) % 10; // Thousands place
+                    rotaryKnobS2.Value = (squawk / 100) % 10; // Hundreds place
+                    rotaryKnobS3.Value = (squawk / 10) % 10; // Tens place
+                    rotaryKnobS4.Value = squawk % 10; // Units place
+
+                    gotData = true;
+                }
+            }
+            finally
+            {
+                syncFromSim = false;
             }
 
         }
@@ -166,6 +176,7 @@ namespace CommPlugin
 
         private void rotaryKnob1_ValueChanged(object sender, EventArgs e)
         {
+            if (syncFromSim || simdata == null) return;
             float value = rotaryKnob1.Value;
             if (value < 118)
             {
@@ -181,6 +192,7 @@ namespace CommPlugin
 
         private void rotaryKnob2_ValueChanged(object sender, EventArgs e)
         {
+            if (syncFromSim || simdata == null) return;
             float value = rotaryKnob2.Value;
             if (value < 0)
             {
@@ -196,12 +208,14 @@ namespace CommPlugin
 
         private void rotaryKnobS1_ValueChanged(object sender, EventArgs e)
         {
+            if (syncFromSim || simdata == null) return;
             int squawk = (int)(rotaryKnobS1.Value * 1000 + rotaryKnobS2.Value * 100 + rotaryKnobS3.Value * 10 + rotaryKnobS4.Value);
             simdata.SetSquawk(squawk);
         }
 
         private void btnUnicom_Click(object sender, EventArgs e)
         {
+            if (simdata == null) return;
             rotaryKnob1.Value = 122; // Set COM1 standby frequency to UNICOM
             rotaryKnob2.Value = 800; // Set decimal part to .800
             simdata.SetCOM1Stdby(122.8F);
@@ -209,6 +223,7 @@ namespace CommPlugin
 
         private void rotaryKnobMode_ValueChanged(object sender, EventArgs e)
         {
+            if (syncFromSim || simdata == null) return;
             simdata.SetSquawkMode((byte)rotaryKnobMode.Value);
         }
 
