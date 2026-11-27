@@ -310,6 +310,29 @@ static class Tests
         Check(!piege.Contains("<script") && !piege.Contains("\"><s") && !piege.Contains("x</"), "pas d'injection HTML par l'adresse du site");
     }
 
+    // ---------------------------------------------------------------- Durée sans pause (flight_time_seconds)
+    static void FlightTimeTests()
+    {
+        Console.WriteLine("== 12. Durée du vol sans les pauses (S-23) ==");
+        var d = new DateTime(2026, 11, 27, 10, 0, 0);
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddHours(1), TimeSpan.Zero) == 3600, "1 h sans pause -> 3600 s");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddHours(1), TimeSpan.FromMinutes(10)) == 3000, "1 h dont 10 min de pause -> 3000 s");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddSeconds(3725), TimeSpan.Zero) == 3725, "secondes gardées (le site les perdait)");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddSeconds(100.6), TimeSpan.Zero) == 101, "arrondi à la seconde");
+        var nuit = new DateTime(2026, 11, 27, 23, 30, 0);
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(nuit, new DateTime(2026, 11, 27, 0, 30, 0), TimeSpan.Zero) == 3600, "arrivée avant le départ (heures modifiées, même date) -> lendemain");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(nuit, nuit.AddHours(1), TimeSpan.Zero) == 3600, "vol de nuit avec les vraies dates");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddHours(1), TimeSpan.FromHours(2)) == null, "pause plus longue que le vol -> pas de champ");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddHours(1), TimeSpan.FromMinutes(-5)) == 3600, "pause négative ignorée");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(DateTime.UnixEpoch, d, TimeSpan.Zero) == null, "départ non détecté -> pas de champ");
+        Check(FlightTimeCalc.FlightSecondsWithoutPause(d, d.AddDays(2), TimeSpan.Zero) == null, "plus d'une journée -> pas de champ");
+        Check(FlightTimeCalc.TotalPause(TimeSpan.FromMinutes(5), false, DateTime.MinValue, d) == TimeSpan.FromMinutes(5), "pauses terminées seules");
+        Check(FlightTimeCalc.TotalPause(TimeSpan.FromMinutes(5), true, d, d.AddMinutes(3)) == TimeSpan.FromMinutes(8), "pause en cours à la fin du vol comptée");
+        Check(FlightTimeCalc.TotalPause(TimeSpan.Zero, true, d.AddMinutes(1), d) == TimeSpan.Zero, "début de pause après la fin : ignoré");
+        var f = System.Text.Json.JsonSerializer.Deserialize<Flight>("{\"immatriculation\":\"F-TEST\"}");
+        Check(f != null && f.pauseSeconds == 0, "ancien carnet local sans pauseSeconds : 0");
+    }
+
     static int Main()
     {
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
@@ -322,6 +345,7 @@ static class Tests
         MissionChangementAvionTests();
         ChampControleActifTests();
         PageConnexionTests();
+        FlightTimeTests();
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;

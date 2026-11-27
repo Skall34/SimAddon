@@ -200,6 +200,8 @@ namespace FlightRecPlugin
         }
 
         public string GPSTrace { get; set; }
+        // temps passé en pause dans le simulateur : retiré de la durée envoyée au site (flight_time_seconds)
+        public TimeSpan PauseDuration { get; set; } = TimeSpan.Zero;
         public bool IsReservationLocked { get; set; } = false;
 
         // Vol de contrôle post-maintenance : le pilote a effectué au moins une limite de décrochage / un arrêt moteur.
@@ -447,6 +449,13 @@ namespace FlightRecPlugin
                         // Add GPS data if available
                         { "tracegps", string.IsNullOrWhiteSpace(GPSTrace) ? string.Empty : GPSTrace }
                     };
+
+                // durée du vol sans les pauses, à la seconde (le site la préfère à arrivée - départ s'il la reçoit)
+                int? flightSeconds = FlightTimeCalc.FlightSecondsWithoutPause(DepartureTime, ArrivalTime, PauseDuration);
+                if (flightSeconds.HasValue)
+                {
+                    flightData["flight_time_seconds"] = flightSeconds.Value.ToString(CultureInfo.InvariantCulture);
+                }
 
                 if (string.IsNullOrWhiteSpace(DepartureICAO) || DepartureICAO == "Not Yet Available")
                     throw new Exception("Aéroport de départ non détecté !");

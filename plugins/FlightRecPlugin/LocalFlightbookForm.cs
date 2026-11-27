@@ -131,6 +131,7 @@ namespace FlightRecPlugin
                 saveFlightDialog.Note = flight.noteDuVol;
                 saveFlightDialog.GPSTrace = System.Text.Json.JsonSerializer.Serialize(flight.GPSData);
                 saveFlightDialog.SimPlane = flight.SimPlane;
+                saveFlightDialog.PauseDuration = TimeSpan.FromSeconds(flight.pauseSeconds);
 
                 saveFlightDialog.ShowDialog();
                 if (saveFlightDialog.DialogResult == DialogResult.OK)

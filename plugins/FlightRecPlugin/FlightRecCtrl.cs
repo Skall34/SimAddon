@@ -1312,6 +1312,9 @@ namespace FlightRecPlugin
             _endPayload = data.GetPayload();
             //compute the note of the flight
             _note = AnalyseFlight();
+            // pause encore en cours au moment de la fin du vol : on la compte jusqu'à maintenant
+            pauseTime = FlightTimeCalc.TotalPause(pauseTime, isPaused, pauseStartTime, _endTime);
+            isPaused = false;
             isRecording = false;
 
             updatePlaneStatusTimer.Stop();
@@ -1351,7 +1354,8 @@ namespace FlightRecPlugin
                 payload = _endPayload,
                 GPSData = gpsTrace,
                 FlightParamsData = flightData,
-                SimPlane = lbLibelleAvion.Text
+                SimPlane = lbLibelleAvion.Text,
+                pauseSeconds = pauseTime.TotalSeconds
             };
 
             localFlightBook.AddFlight(newFlight);
@@ -1465,6 +1469,7 @@ namespace FlightRecPlugin
                 saveFlightDialog.EngineCutOk = flightPerfs.engineCut;
                 saveFlightDialog.GPSTrace = GPSRecorder.GetTraceJSON();
                 saveFlightDialog.SimPlane = lbLibelleAvion.Text;
+                saveFlightDialog.PauseDuration = pauseTime;
 
                 bool isTopMost = false;
                 Form parentForm = (Form)this.TopLevelControl;

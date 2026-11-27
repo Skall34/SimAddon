@@ -30,6 +30,8 @@ namespace FlightRecPlugin
         public List<GPSPoint> GPSData { get; set; }
         public List<FLightParamsSample> FlightParamsData { get; set; }
         public string SimPlane { get; set; }
+        // temps passé en pause dans le simulateur pendant le vol (0 pour les vols enregistrés avant cette version)
+        public double pauseSeconds { get; set; }
 
         public string GenerateHTMLReport()
         {
