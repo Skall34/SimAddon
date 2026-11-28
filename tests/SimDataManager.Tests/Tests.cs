@@ -383,6 +383,24 @@ static class Tests
         Check(simData.FrequencyToBcd(136.975f) == 0x3697, "136.975 -> 0x3697 (25 kHz abandonnés, normal pour 0x311A)");
     }
 
+    // ---------------------------------------------------------------- S-37 chargeur de plugins
+    abstract class PluginAbstrait : FlightRecCtrl { }
+    class PluginAvecParametre : FlightRecCtrl { public PluginAvecParametre(int x) { } }
+    class PluginGenerique<T> : FlightRecCtrl { }
+
+    static void ChargeurPluginsTests()
+    {
+        Console.WriteLine("== 14. S-37 : le chargeur n'instancie que les vrais plugins ==");
+        Check(SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(FlightRecCtrl)), "FlightRecCtrl (vrai plugin) : retenu");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(FlightPerfs)), "classe utilitaire (FlightPerfs) : ignorée, pas instanciée");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(string)), "type d'une dépendance (string) : ignoré");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(SimAddonPlugin.ISimAddonPluginCtrl)), "l'interface elle-même : ignorée");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(PluginAbstrait)), "plugin abstrait : ignoré");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(PluginAvecParametre)), "plugin sans constructeur vide : ignoré");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(typeof(PluginGenerique<>)), "plugin générique ouvert : ignoré");
+        Check(!SimAddonPlugin.PluginTypes.EstUnPlugin(null), "null : ignoré (pas d'exception)");
+    }
+
     static int Main()
     {
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
@@ -397,6 +415,7 @@ static class Tests
         PageConnexionTests();
         FlightTimeTests();
         CorrectionsAuditTests();
+        ChargeurPluginsTests();
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;

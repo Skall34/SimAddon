@@ -66,7 +66,8 @@ namespace SimAddon
                                 foreach (Type pluginType in assembly.GetExportedTypes())
                                 {
                                     //Type pluginType = assembly.GetExportedTypes()[0]; // Remplacer par le namespace et le nom de la classe
-                                    if (pluginType != null)
+                                    // S-37 : n'instancier que les vrais plugins (pas les dépendances ni les classes utilitaires)
+                                    if (PluginTypes.EstUnPlugin(pluginType))
                                     {
                                         try
                                         {
@@ -85,12 +86,9 @@ namespace SimAddon
                                         }
                                         catch (Exception ex)
                                         {
-                                            //just ignore, that's not a plugin file
+                                            // un vrai plugin qui ne se charge pas : le dire dans le log
+                                            Logger.WriteLine("Plugin " + pluginType.FullName + " (" + item + ") non chargé : " + ex.Message);
                                         }
-                                    }
-                                    else
-                                    {
-                                        //Logger.WriteLine("Type (classe) non trouvé dans la DLL" + item);
                                     }
                                 }
                             }
@@ -100,9 +98,13 @@ namespace SimAddon
 
                             }
                         }
+                        catch (BadImageFormatException)
+                        {
+                            // DLL native (pas .NET) : normal, on l'ignore
+                        }
                         catch (Exception ex)
                         {
-                            //invalid format of a DLL
+                            Logger.WriteLine("DLL ignorée au chargement des plugins (" + item + ") : " + ex.Message);
                         }
                     }
                 }
