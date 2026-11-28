@@ -57,15 +57,24 @@ namespace SimDataManager
             _landingVSpeed = 0;
             landingVerticalAcceleration = 0;
             landingSpeed = 0;
+            // S-04 : sans ça, un train ou des volets sortis trop vite pénalisaient tous les vols suivants
+            flapsDownSpeed = 0;
+            gearDownSpeed = 0;
 
             takeOffWeight = 0;
             landingWeight = 0;
         }
 
         /// <param name="volDeControle">true si la mission est une mission de contrôle (EstControle=1) :
-        /// stall et coupure moteur y sont attendus, la note est alors fixée à 10.</param>
+        /// stall et coupure moteur y sont attendus, la note est alors fixée à 10, sauf crash (S-03).</param>
         public short getFlightNote(bool volDeControle = false) {
-            if (volDeControle) return 10;
+            if (volDeControle)
+            {
+                // S-03 : un crash reste un crash, même en vol de contrôle (maintenance crash, contrôle non validé)
+                if (crashed) return 1;
+                if (overRunwayCrashed) return 2;
+                return 10;
+            }
             short note = 10;
             if (flapsDownSpeed > 130)
             {

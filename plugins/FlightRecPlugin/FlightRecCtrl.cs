@@ -851,6 +851,7 @@ namespace FlightRecPlugin
                                             //new flight started
                                             clearStartOfFLightData();
                                             clearEndOfFlightData();
+                                            effacerVolPrecedent();
 
                                             checkReservation();
 
@@ -866,6 +867,9 @@ namespace FlightRecPlugin
                                         ; break;
                                     case EVENT.TAKEOFF:
                                         {
+                                            //new flight started without engine
+                                            effacerVolPrecedent();
+
                                             //we just took off, so we are inflight
                                             getStartOfFlightData();
 
@@ -1588,14 +1592,8 @@ namespace FlightRecPlugin
 
                 lbFret.Visible = true;
 
-                //reset flight infos.
-                flightPerfs.reset();
-                //reset the GPS recorder
-                GPSRecorder.reset();
-                //reset l'historique des événements du vol (page web)
-                EventsLog.Reset();
-                //reset the flight params recorder
-                flightParamsRecorder.ClearRecordedFlightParams();
+                //reset flight infos, GPS, événements, paramètres enregistrés
+                EffacerEnregistrementsDuVol(flightPerfs, GPSRecorder, EventsLog, flightParamsRecorder);
 
                 atLeastOneEngineFiring = false;
                 stopEngineConfirmed = false;
@@ -1667,6 +1665,33 @@ namespace FlightRecPlugin
             {
                 Logger.WriteLine("Flight reset canceled");
             }
+        }
+
+        /// <summary>
+        /// Efface ce qui a été enregistré pendant un vol : note, trace GPS, événements, paramètres.
+        /// Public et statique pour être testé sans l'interface.
+        /// </summary>
+        public static void EffacerEnregistrementsDuVol(FlightPerfs perfs, GPSRecorder gps, FlightEventsLog evenements, FlightParamsRecorder parametres)
+        {
+            perfs.reset();
+            gps.reset();
+            evenements.Reset();
+            parametres.ClearRecordedFlightParams();
+        }
+
+        /// <summary>
+        /// S-05 : un nouveau vol commence alors que le précédent n'a pas été envoyé (état ENDED).
+        /// Sans ça, note, décrochage, arrêt moteur, trace GPS, événements et pauses
+        /// du vol précédent partaient avec le nouveau.
+        /// </summary>
+        private void effacerVolPrecedent()
+        {
+            Logger.WriteLine("New flight while previous one was not sent: clearing previous flight data");
+            EffacerEnregistrementsDuVol(flightPerfs, GPSRecorder, EventsLog, flightParamsRecorder);
+            pauseTime = TimeSpan.Zero;
+            isPaused = false;
+            _refuelDetected = false;
+            _endPayload = 0;
         }
 
         private void clearStartOfFLightData()

@@ -383,6 +383,42 @@ static class Tests
         Check(simData.FrequencyToBcd(136.975f) == 0x3697, "136.975 -> 0x3697 (25 kHz abandonnés, normal pour 0x311A)");
     }
 
+    // ---------------------------------------------------------------- S-03 à S-05 note et remise à zéro
+    static void NoteRemiseAZeroTests()
+    {
+        Console.WriteLine("== 15. Note de vol : crash en vol de contrôle, remise à zéro entre deux vols (S-03 à S-05) ==");
+        var c = new FlightPerfs { crashed = true };
+        Check(c.getFlightNote(true) == 1, "S-03 : crash pendant un vol de contrôle -> note 1 (avant : 10)");
+        var r = new FlightPerfs { overRunwayCrashed = true };
+        Check(r.getFlightNote(true) == 2, "S-03 : sortie de piste pendant un vol de contrôle -> note 2");
+        var ok = new FlightPerfs { stallWarning = true, engineCut = true };
+        Check(ok.getFlightNote(true) == 10, "S-03 : vol de contrôle sans crash -> toujours 10");
+
+        var fp = new FlightPerfs { flapsDownSpeed = 160, gearDownSpeed = 170 };
+        Check(fp.getFlightNote() == 8, "train et volets trop rapides -> 8");
+        fp.reset();
+        Check(fp.flapsDownSpeed == 0 && fp.gearDownSpeed == 0, "S-04 : reset efface les vitesses de sortie train et volets");
+        Check(fp.getFlightNote() == 10, "S-04 : vol suivant propre -> 10 (avant : 8 jusqu'au redémarrage)");
+
+        var perfs = new FlightPerfs { stallWarning = true, engineCut = true, overspeed = true, crashed = true };
+        perfs.landingVSpeed = -700;
+        var gps = new GPSRecorder();
+        gps.AddPoint(43.58, 3.96, 24.5, DateTime.Now);
+        var evts = new FlightEventsLog();
+        evts.Update(Sit(1, 0, 0, 0, 0, false, false), new[] { 0 });
+        evts.Update(Sit(1, 0, 0, 0, 0, true, false), new[] { 1 });
+        var param = new FlightParamsRecorder();
+        param.GetRecordedFlightParams().Add(new FLightParamsSample());
+        bool avant = gps.GPSPoints.Count == 1 && evts.Events.Count == 1 && param.GetRecordedFlightParams().Count == 1;
+        FlightRecCtrl.EffacerEnregistrementsDuVol(perfs, gps, evts, param);
+        Check(avant, "préparation : un point GPS, un événement, un échantillon enregistrés");
+        Check(!perfs.stallWarning && !perfs.engineCut && !perfs.overspeed && !perfs.crashed && perfs.landingVSpeed == 0,
+              "S-05 : décrochage, arrêt moteur, overspeed, crash et VS du vol précédent effacés");
+        Check(gps.GPSPoints.Count == 0, "S-05 : trace GPS du vol précédent effacée");
+        Check(evts.Events.Count == 0, "S-05 : événements du vol précédent effacés");
+        Check(param.GetRecordedFlightParams().Count == 0, "S-05 : paramètres enregistrés effacés");
+    }
+
     // ---------------------------------------------------------------- S-37 chargeur de plugins
     abstract class PluginAbstrait : FlightRecCtrl { }
     class PluginAvecParametre : FlightRecCtrl { public PluginAvecParametre(int x) { } }
@@ -416,6 +452,7 @@ static class Tests
         FlightTimeTests();
         CorrectionsAuditTests();
         ChargeurPluginsTests();
+        NoteRemiseAZeroTests();
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;
