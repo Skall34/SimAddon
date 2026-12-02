@@ -184,6 +184,9 @@ namespace SimDataManager
         //private readonly string BASERURL = "https://script.google.com/macros/s/AKfycbyhK_pky8u_OUPNwtQJtpRSiWwE0gF64zHHkbbDJuY6I9-3jjegoiIIfJfV0QKcVC2IAg/exec";
         private string BASERURL;
 
+        /// <summary>Adresse du site (réglage de SimAddon), en lecture seule pour les plugins.</summary>
+        public string SiteBaseUrl => BASERURL;
+
         private bool _isConnectedToSim;
 
         // PoC SimBridge : pont UDP X-Plane (plugin SimBridge.xpl -> UDP 127.0.0.1:49180).

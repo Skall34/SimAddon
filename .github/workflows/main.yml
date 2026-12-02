@@ -80,6 +80,9 @@ jobs:
     - name: publish CONVERTER plugin
       run: dotnet publish plugins/ConverterPlugin/ConverterPlugin.csproj --configuration Release --output publish_output\plugins\7_Converter
 
+    - name: publish FuelPlanner plugin
+      run: dotnet publish plugins/FuelPlannerPlugin/FuelPlannerPlugin.csproj --configuration Release --output publish_output\plugins\8_FuelPlanner
+
     #- name: Setup VS Dev Environment
     #  uses: seanmiddleditch/gha-setup-vsdevenv@v4
       

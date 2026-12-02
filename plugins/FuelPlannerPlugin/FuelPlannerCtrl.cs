@@ -1,0 +1,478 @@
+using System;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using SimAddonPlugin;
+using SimDataManager;
+using SimAddonLogger;
+using static SimAddonPlugin.ISimAddonPluginCtrl;
+
+namespace FuelPlannerPlugin
+{
+    /// <summary>
+    /// Onglet « Fuel » : carburant à embarquer, d'après la consommation moyenne des vols du site
+    /// (portage de skywings-fuel-planner). Lit seulement le site (une requête par jour au plus,
+    /// voir FuelStatsCache) ; n'envoie rien au site et n'écrit rien dans le simulateur.
+    /// </summary>
+    public class FuelPlannerCtrl : UserControl, ISimAddonPluginCtrl
+    {
+        private simData _data;
+        private FuelStatsCache _cache;
+        private readonly FuelPlannerState _state = new FuelPlannerState();
+        private bool _updatingUi;
+        private DateTime _lastSituationRefresh = DateTime.MinValue;
+
+        private readonly ComboBox cbAircraft = new ComboBox();
+        private readonly TextBox tbDeparture = new TextBox();
+        private readonly TextBox tbArrival = new TextBox();
+        private readonly NumericUpDown nudDistance = new NumericUpDown();
+        private readonly Label lbDistanceSource = new Label();
+        private readonly NumericUpDown nudReserve = new NumericUpDown();
+        private readonly ComboBox cbUnit = new ComboBox();
+        private readonly NumericUpDown nudDensity = new NumericUpDown();
+        private readonly Button btnResetDensity = new Button();
+        private readonly Label lbTrip = new Label();
+        private readonly Label lbReserve = new Label();
+        private readonly Label lbTotal = new Label();
+        private readonly Label lbCost = new Label();
+        private readonly Label lbReference = new Label();
+        private readonly Label lbOnBoard = new Label();
+        private readonly Label lbMargin = new Label();
+        private readonly Label lbMessage = new Label();
+        private readonly Label lbDataStatus = new Label();
+        private readonly Button btnUpdate = new Button();
+
+        public FuelPlannerCtrl()
+        {
+            BuildUi();
+            _state.AirportLookup = LookupAirport;
+            VisibleChanged += FuelPlannerCtrl_VisibleChanged;
+        }
+
+        // ------------------------------------------------------------------ interface graphique
+        private void BuildUi()
+        {
+            SuspendLayout();
+            Font = new Font("Arial", 9F);
+            BackColor = Color.WhiteSmoke;
+            AutoScroll = true;
+
+            var grid = new TableLayoutPanel
+            {
+                ColumnCount = 3,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(8),
+            };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            cbAircraft.DropDownStyle = ComboBoxStyle.DropDown;
+            cbAircraft.Width = 165;
+            cbAircraft.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            cbAircraft.AutoCompleteSource = AutoCompleteSource.ListItems;
+            cbAircraft.TextChanged += (s, e) => OnInputChanged(() => _state.SetAircraft(cbAircraft.Text, _cache?.Stats));
+            // pas à chaque frappe (une requête par lettre) : seulement quand le pilote quitte le champ
+            cbAircraft.Leave += (s, e) => _ = RefreshIfUnknownAircraftAsync();
+
+            tbDeparture.Width = 70; tbDeparture.CharacterCasing = CharacterCasing.Upper; tbDeparture.MaxLength = 8;
+            tbArrival.Width = 70; tbArrival.CharacterCasing = CharacterCasing.Upper; tbArrival.MaxLength = 8;
+            tbDeparture.TextChanged += (s, e) => OnInputChanged(() => _state.SetDeparture(tbDeparture.Text));
+            tbArrival.TextChanged += (s, e) => OnInputChanged(() => _state.SetArrival(tbArrival.Text));
+
+            nudDistance.Maximum = 20000; nudDistance.DecimalPlaces = 0; nudDistance.Width = 90;
+            nudDistance.ValueChanged += (s, e) => OnInputChanged(() => _state.SetManualDistance((double)nudDistance.Value));
+            lbDistanceSource.AutoSize = true; lbDistanceSource.ForeColor = Color.DimGray;
+
+            nudReserve.Maximum = 600; nudReserve.Value = (decimal)FuelCalc.DefaultReserveMin; nudReserve.Width = 90;
+            nudReserve.ValueChanged += (s, e) => OnInputChanged(() => _state.ReserveMin = (double)nudReserve.Value);
+
+            cbUnit.DropDownStyle = ComboBoxStyle.DropDownList;
+            cbUnit.Width = 165;
+            foreach (var u in FuelUnits.All) cbUnit.Items.Add(new UnitItem(u.Code, u.Label));
+            cbUnit.SelectedIndex = 0;
+            cbUnit.SelectedIndexChanged += (s, e) => OnInputChanged(() => _state.SetUnit(((UnitItem)cbUnit.SelectedItem).Code));
+
+            nudDensity.Minimum = 0.50M; nudDensity.Maximum = 1.20M; nudDensity.DecimalPlaces = 2;
+            nudDensity.Increment = 0.01M; nudDensity.Width = 90;
+            nudDensity.Value = (decimal)FuelUnits.DefaultDensityKgPerL;
+            nudDensity.ValueChanged += (s, e) => OnInputChanged(() => _state.SetManualDensity((double)nudDensity.Value));
+            btnResetDensity.Text = "Default";
+            btnResetDensity.AutoSize = true;
+            btnResetDensity.Click += (s, e) => OnInputChanged(() => _state.ResetDensity(_cache?.Stats));
+
+            AddRow(grid, "Aircraft type", cbAircraft);
+            AddRow(grid, "Departure (ICAO)", tbDeparture);
+            AddRow(grid, "Arrival (ICAO)", tbArrival);
+            AddRow(grid, "Distance (NM)", nudDistance, lbDistanceSource);
+            AddRow(grid, "Reserve (min)", nudReserve);
+            AddRow(grid, "Unit", cbUnit);
+            AddRow(grid, "Density (kg/L)", nudDensity, btnResetDensity);
+
+            AddSeparator(grid);
+            lbTotal.Font = new Font("Arial", 12F, FontStyle.Bold);
+            AddRow(grid, "Trip", lbTrip);
+            AddRow(grid, "Reserve", lbReserve);
+            AddRow(grid, "Total to load", lbTotal);
+            AddRow(grid, "Estimated cost", lbCost);
+            AddRow(grid, "Based on", lbReference);
+            AddRow(grid, "Fuel on board", lbOnBoard);
+            AddRow(grid, "Margin", lbMargin);
+
+            lbMessage.AutoSize = true; lbMessage.MaximumSize = new Size(420, 0); lbMessage.ForeColor = Color.DarkRed;
+            grid.Controls.Add(lbMessage);
+            grid.SetColumnSpan(lbMessage, 3);
+
+            AddSeparator(grid);
+            lbDataStatus.AutoSize = true; lbDataStatus.MaximumSize = new Size(320, 0); lbDataStatus.ForeColor = Color.DimGray;
+            btnUpdate.Text = "Update data";
+            btnUpdate.AutoSize = true;
+            btnUpdate.Click += BtnUpdate_Click;
+            grid.Controls.Add(lbDataStatus);
+            grid.SetColumnSpan(lbDataStatus, 2);
+            grid.Controls.Add(btnUpdate);
+
+            Controls.Add(grid);
+            ResumeLayout(true);
+            ShowResult(_state.Compute(null));
+            lbDataStatus.Text = "Fuel data not loaded yet.";
+        }
+
+        private static void AddRow(TableLayoutPanel grid, string caption, Control input, Control extra = null)
+        {
+            var lb = new Label { Text = caption, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 10, 3) };
+            input.Anchor = AnchorStyles.Left;
+            grid.Controls.Add(lb);
+            grid.Controls.Add(input);
+            if (extra != null)
+            {
+                extra.Anchor = AnchorStyles.Left;
+                grid.Controls.Add(extra);
+            }
+            else
+            {
+                grid.Controls.Add(new Label { AutoSize = true });
+            }
+            if (input is Label l) l.AutoSize = true;
+        }
+
+        private static void AddSeparator(TableLayoutPanel grid)
+        {
+            var sep = new Label { BorderStyle = BorderStyle.Fixed3D, Height = 2, Width = 420, Margin = new Padding(3, 8, 3, 8) };
+            grid.Controls.Add(sep);
+            grid.SetColumnSpan(sep, 3);
+        }
+
+        private sealed class UnitItem
+        {
+            public string Code { get; }
+            private readonly string _label;
+            public UnitItem(string code, string label) { Code = code; _label = label; }
+            public override string ToString() => _label;
+        }
+
+        // ------------------------------------------------------------------ logique
+        private void OnInputChanged(Action change)
+        {
+            if (_updatingUi) return;
+            try
+            {
+                change();
+            }
+            catch (ArgumentException)
+            {
+                // valeur refusée (ex. densité) : on garde l'état précédent
+            }
+            SyncComputedFields();
+            Recompute();
+        }
+
+        /// <summary>Recopie dans les champs ce que l'état a calculé (distance, densité par défaut).</summary>
+        private void SyncComputedFields()
+        {
+            _updatingUi = true;
+            try
+            {
+                decimal dist = (decimal)Math.Round(Math.Min(_state.DistanceNm, (double)nudDistance.Maximum));
+                if (nudDistance.Value != dist) nudDistance.Value = dist;
+                lbDistanceSource.Text = _state.DistanceIsComputed ? "computed" : "";
+                decimal dens = Math.Min(nudDensity.Maximum, Math.Max(nudDensity.Minimum, (decimal)Math.Round(_state.Density, 2)));
+                if (nudDensity.Value != dens) nudDensity.Value = dens;
+                nudDensity.Enabled = FuelUnits.NeedsDensity(_state.Unit);
+                btnResetDensity.Enabled = nudDensity.Enabled && _state.DensityIsManual;
+            }
+            finally
+            {
+                _updatingUi = false;
+            }
+        }
+
+        private double? FuelOnBoardKg()
+        {
+            try
+            {
+                if (_data == null || !_data.isConnectedToSim) return null;
+                return _data.GetFuelWeight();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void Recompute()
+        {
+            ShowResult(_state.Compute(_cache?.Stats, FuelOnBoardKg()));
+        }
+
+        private void ShowResult(PlanDisplay r)
+        {
+            lbMessage.Text = r.Message;
+            if (!r.Ok)
+            {
+                lbTrip.Text = lbReserve.Text = lbTotal.Text = lbCost.Text = lbReference.Text = lbOnBoard.Text = lbMargin.Text = "-";
+                return;
+            }
+            string sfx = " " + FuelUnits.Suffix(r.Unit);
+            lbTrip.Text = Fmt(r.Trip) + sfx;
+            lbReserve.Text = Fmt(r.Reserve) + sfx + " (" + Fmt(r.Kg.ReserveMin, "0") + " min)";
+            lbTotal.Text = r.TotalCeil.ToString(CultureInfo.InvariantCulture) + sfx;
+            lbCost.Text = r.Cost.HasValue ? Fmt(r.Cost.Value) : "-";
+            lbReference.Text = r.Choice.GlobalFallback
+                ? "fleet average, " + r.Choice.NbVols + " flights"
+                : r.Choice.NbVols + " flights with this type";
+            lbOnBoard.Text = r.OnBoard.HasValue ? Fmt(r.OnBoard.Value, "0.0") + sfx : "-";
+            if (r.Margin.HasValue)
+            {
+                lbMargin.Text = (r.Margin.Value >= 0 ? "+" : "") + Fmt(r.Margin.Value, "0.0") + sfx;
+                lbMargin.ForeColor = r.Margin.Value >= 0 ? Color.DarkGreen : Color.DarkRed;
+            }
+            else
+            {
+                lbMargin.Text = "-";
+                lbMargin.ForeColor = SystemColors.ControlText;
+            }
+        }
+
+        private static string Fmt(double v, string format = "0.##") => v.ToString(format, CultureInfo.InvariantCulture);
+
+        private (double Lat, double Lon)? LookupAirport(string icao)
+        {
+            var list = _data?.aeroports;
+            if (list == null) return null;
+            var a = list.ToArray().FirstOrDefault(x => x != null && string.Equals(x.ident, icao, StringComparison.OrdinalIgnoreCase));
+            if (a == null) return null;
+            return (a.latitude_deg, a.longitude_deg);
+        }
+
+        // ------------------------------------------------------------------ données du site
+        private FuelStatsCache Cache
+        {
+            get
+            {
+                if (_cache == null)
+                {
+                    _cache = new FuelStatsCache(FuelStatsCache.DefaultFolder(), _data?.SiteBaseUrl);
+                }
+                return _cache;
+            }
+        }
+
+        /// <summary>Ouverture de l'onglet : seul moment où l'on peut interroger le site (au plus une fois par jour).</summary>
+        private async void FuelPlannerCtrl_VisibleChanged(object sender, EventArgs e)
+        {
+            if (!Visible || _data == null) return;
+            await OpenTabAsync();
+        }
+
+        private async Task OpenTabAsync()
+        {
+            try
+            {
+                Task<bool> t = Cache.EnsureFreshAsync();
+                OnStatsChanged(); // données du fichier local tout de suite
+                btnUpdate.Enabled = false;
+                await t;
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("FuelPlanner: " + ex.Message);
+            }
+            finally
+            {
+                btnUpdate.Enabled = true;
+            }
+            OnStatsChanged();
+            await RefreshIfUnknownAircraftAsync();
+        }
+
+        private async void BtnUpdate_Click(object sender, EventArgs e)
+        {
+            bool done = false;
+            btnUpdate.Enabled = false;
+            try
+            {
+                done = await Cache.RefreshManualAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("FuelPlanner: " + ex.Message);
+            }
+            finally
+            {
+                btnUpdate.Enabled = true;
+            }
+            OnStatsChanged();
+            // après OnStatsChanged, qui réécrit le message du calcul
+            if (!done && _cache?.LastError == null) lbMessage.Text = "Data was updated less than a minute ago.";
+        }
+
+        private async Task RefreshIfUnknownAircraftAsync()
+        {
+            if (_cache?.Stats == null || !_state.AircraftIsUnknown(_cache.Stats)) return;
+            try
+            {
+                if (await _cache.RefreshForUnknownLabelAsync(_state.Aircraft)) OnStatsChanged();
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("FuelPlanner: " + ex.Message);
+            }
+        }
+
+        private void OnStatsChanged()
+        {
+            try
+            {
+                ApplyStats();
+            }
+            catch (Exception ex)
+            {
+                // appelé depuis des async void : une exception ici fermerait SimAddon
+                Logger.WriteLine("FuelPlanner: " + ex.Message);
+            }
+        }
+
+        private void ApplyStats()
+        {
+            var stats = _cache?.Stats;
+            _updatingUi = true;
+            try
+            {
+                string typed = cbAircraft.Text;
+                cbAircraft.BeginUpdate();
+                cbAircraft.Items.Clear();
+                if (stats != null)
+                {
+                    foreach (var ft in stats.FleetTypes.OrderBy(f => f.Label, StringComparer.OrdinalIgnoreCase))
+                        cbAircraft.Items.Add(ft.Label);
+                }
+                cbAircraft.EndUpdate();
+                cbAircraft.Text = typed;
+            }
+            finally
+            {
+                _updatingUi = false;
+            }
+            _state.RefreshDefaultDensity(stats);
+            SyncComputedFields();
+            lbDataStatus.Text = DataStatusText();
+            Recompute();
+        }
+
+        private string DataStatusText()
+        {
+            if (_cache == null) return "Fuel data not loaded yet.";
+            string s;
+            if (_cache.Stats == null || _cache.DownloadedAtUtc == null)
+                s = "No fuel data.";
+            else
+                s = "Fuel data of " + _cache.DownloadedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+                    + (_cache.IsStale ? " (old copy)" : "");
+            if (!string.IsNullOrEmpty(_cache.LastError)) s += " Last update failed: " + _cache.LastError;
+            return s;
+        }
+
+        // ------------------------------------------------------------------ ISimAddonPluginCtrl
+        public event ISimAddonPluginCtrl.UpdateStatusHandler OnStatusUpdate;
+        public event ISimAddonPluginCtrl.OnTalkHandler OnTalk;
+        public event ISimAddonPluginCtrl.OnSimEventHandler OnSimEvent;
+        public event ISimAddonPluginCtrl.OnShowMsgboxHandler OnShowMsgbox;
+        public event ISimAddonPluginCtrl.OnShowDialogHandler OnShowDialog;
+
+        public string getName() => "Fuel";
+
+        public void init(ref simData _data)
+        {
+            this._data = _data;
+        }
+
+        public TabPage registerPage()
+        {
+            var page = new TabPage { Text = getName() };
+            page.Controls.Add(this);
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            Dock = DockStyle.Fill;
+            page.Visible = true;
+            return page;
+        }
+
+        public void SetExecutionFolder(string path) { }
+
+        public void SetWindowMode(WindowMode mode) { }
+
+        /// <summary>Met à jour « à bord » et la marge pendant que l'onglet est affiché (toutes les 2 s au plus).</summary>
+        public void updateSituation(situation data)
+        {
+            if (!Visible || !IsHandleCreated) return;
+            if ((DateTime.UtcNow - _lastSituationRefresh).TotalSeconds < 2) return;
+            _lastSituationRefresh = DateTime.UtcNow;
+            if (InvokeRequired) BeginInvoke(new Action(Recompute));
+            else Recompute();
+        }
+
+        public void FormClosing(object sender, FormClosingEventArgs e) { }
+
+        public string getFlightReport(REPORTFORMAT format) => string.Empty;
+
+        /// <summary>Pré-remplissage par les autres onglets : avion choisi, départ, destination.</summary>
+        public void ManageSimEvent(object sender, SimEventArg eventArg)
+        {
+            if (eventArg == null) return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => ManageSimEvent(sender, eventArg)));
+                return;
+            }
+            switch (eventArg.reason)
+            {
+                case SimEventArg.EventType.SETAIRCRAFT:
+                    cbAircraft.Text = IsUnknownLabel(eventArg.value) ? "" : FuelStats.Normalize(eventArg.value);
+                    // onglet caché : on n'interroge pas le site (JF : seulement à l'ouverture de l'onglet)
+                    if (Visible) _ = RefreshIfUnknownAircraftAsync();
+                    break;
+                case SimEventArg.EventType.SETDEPARTURE:
+                    tbDeparture.Text = (eventArg.value ?? "").Trim();
+                    break;
+                case SimEventArg.EventType.SETDESTINATION:
+                    tbArrival.Text = (eventArg.value ?? "").Trim();
+                    break;
+            }
+        }
+
+        private static bool IsUnknownLabel(string v) =>
+            string.IsNullOrWhiteSpace(v) || v.Trim().Equals("unknown", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>État de l'onglet (lecture, pour les tests).</summary>
+        public FuelPlannerState State => _state;
+        /// <summary>Copie locale des données du site (null tant que l'onglet n'a pas été ouvert).</summary>
+        public FuelStatsCache CurrentCache => _cache;
+        /// <summary>Pour les tests : impose la copie locale (dossier et téléchargement factices).</summary>
+        public void SetCacheForTests(FuelStatsCache cache) { _cache = cache; }
+        /// <summary>Pour les tests : simule l'ouverture de l'onglet.</summary>
+        public Task SimulateTabOpenedForTests() => OpenTabAsync();
+    }
+}

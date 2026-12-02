@@ -12,6 +12,7 @@ SimAddon is a plugin-based Windows application designed to improve the user expe
   - Chartfox
   - ATC
   - Comm
+  - Fuel
 - Prerequisites
 - Getting started
 - Contributing
@@ -61,6 +62,13 @@ The Comm plugin centralizes radio and frequency management:
 - Manage radio presets, scanning and priority frequencies.
 - Auto-tune to frequencies required by other plugins (ATIS, ATC).
 - Tools for quick switching between COM/NAV and intercom-like utilities.
+
+## Fuel
+The Fuel plugin estimates the fuel to load, from the average consumption of the flights recorded on the SkyWings site for the selected aircraft type:
+- Aircraft type and departure are pre-filled by the Flight Recorder; departure and arrival also come from a flight plan loaded in the Flight Plan tab. The distance is computed when both airports are known, otherwise it can be typed in.
+- Trip fuel + reserve (minutes, 30 by default), estimated cost, and, when the simulator is connected, fuel on board and margin.
+- Results in kg, lbs, liters, US gallons or imperial gallons (density per aircraft category, editable).
+- Data is read from the site when the tab is opened, at most once a day (an aircraft type missing from the local data triggers one extra refresh; the "Update data" button forces one, at most once a minute). Local copy in %AppData%\SimAddon\fuel_stats.json, kept if the site is unreachable. Nothing is sent to the site and nothing is written to the simulator.
 
 ## Prerequisites
 SimAddon integrates with each simulator via third‑party bridge plugins. Before using SimAddon, ensure the appropriate bridge is installed:
