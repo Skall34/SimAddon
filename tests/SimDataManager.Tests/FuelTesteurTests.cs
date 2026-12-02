@@ -526,7 +526,7 @@ N|TST Twin O'tter|2633|45|L|4763.19|211.94|4975.14|4976|null|1
             });
             Pump();
             Check(err == null, "événements reçus d'un autre thread, onglet affiché : pas d'accès illégal" + (err != null ? " (" + err.GetType().Name + ")" : ""));
-            Check(ctrl.State.Departure == "LFPG" && ctrl.State.Aircraft == "TST DC-3", "événements d'un autre thread appliqués sur le thread de la fenêtre");
+            Check(ctrl.State.Departure == "LFPG" && ctrl.State.Aircraft == "TST DC-3", "événements d'un autre thread appliqués sur le thread de la fenêtre (" + ctrl.State.Departure + " / " + ctrl.State.Aircraft + ")");
             err = OnOtherThread(() => ctrl.updateSituation(new situation()));
             Pump();
             Check(err == null, "updateSituation depuis un autre thread : pas d'accès illégal");

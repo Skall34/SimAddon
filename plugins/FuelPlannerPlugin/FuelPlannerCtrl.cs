@@ -55,8 +55,9 @@ namespace FuelPlannerPlugin
         private void BuildUi()
         {
             SuspendLayout();
-            Font = new Font("Arial", 9F);
-            BackColor = Color.WhiteSmoke;
+            Font = new Font("Segoe UI", 9F);
+            BackColor = FuelTheme.Back;
+            ForeColor = FuelTheme.Text;
             AutoScroll = true;
 
             var grid = new TableLayoutPanel
@@ -64,73 +65,92 @@ namespace FuelPlannerPlugin
                 ColumnCount = 3,
                 Dock = DockStyle.Top,
                 AutoSize = true,
-                Padding = new Padding(8),
+                Padding = new Padding(10, 6, 10, 6),
+                BackColor = FuelTheme.Back,
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             cbAircraft.DropDownStyle = ComboBoxStyle.DropDown;
-            cbAircraft.Width = 165;
+            cbAircraft.Width = 200;
             cbAircraft.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
             cbAircraft.AutoCompleteSource = AutoCompleteSource.ListItems;
             cbAircraft.TextChanged += (s, e) => OnInputChanged(() => _state.SetAircraft(cbAircraft.Text, _cache?.Stats));
             // pas à chaque frappe (une requête par lettre) : seulement quand le pilote quitte le champ
             cbAircraft.Leave += (s, e) => _ = RefreshIfUnknownAircraftAsync();
 
-            tbDeparture.Width = 70; tbDeparture.CharacterCasing = CharacterCasing.Upper; tbDeparture.MaxLength = 8;
-            tbArrival.Width = 70; tbArrival.CharacterCasing = CharacterCasing.Upper; tbArrival.MaxLength = 8;
+            tbDeparture.Width = 60; tbDeparture.CharacterCasing = CharacterCasing.Upper; tbDeparture.MaxLength = 8;
+            tbArrival.Width = 60; tbArrival.CharacterCasing = CharacterCasing.Upper; tbArrival.MaxLength = 8;
             tbDeparture.TextChanged += (s, e) => OnInputChanged(() => _state.SetDeparture(tbDeparture.Text));
             tbArrival.TextChanged += (s, e) => OnInputChanged(() => _state.SetArrival(tbArrival.Text));
 
-            nudDistance.Maximum = 20000; nudDistance.DecimalPlaces = 0; nudDistance.Width = 90;
+            nudDistance.Maximum = 20000; nudDistance.DecimalPlaces = 0; nudDistance.Width = 80;
             nudDistance.ValueChanged += (s, e) => OnInputChanged(() => _state.SetManualDistance((double)nudDistance.Value));
-            lbDistanceSource.AutoSize = true; lbDistanceSource.ForeColor = Color.DimGray;
+            lbDistanceSource.AutoSize = true; lbDistanceSource.ForeColor = FuelTheme.Muted;
 
-            nudReserve.Maximum = 600; nudReserve.Value = (decimal)FuelCalc.DefaultReserveMin; nudReserve.Width = 90;
+            nudReserve.Maximum = 600; nudReserve.Value = (decimal)FuelCalc.DefaultReserveMin; nudReserve.Width = 80;
             nudReserve.ValueChanged += (s, e) => OnInputChanged(() => _state.ReserveMin = (double)nudReserve.Value);
 
             cbUnit.DropDownStyle = ComboBoxStyle.DropDownList;
-            cbUnit.Width = 165;
+            cbUnit.Width = 200;
             foreach (var u in FuelUnits.All) cbUnit.Items.Add(new UnitItem(u.Code, u.Label));
             cbUnit.SelectedIndex = 0;
             cbUnit.SelectedIndexChanged += (s, e) => OnInputChanged(() => _state.SetUnit(((UnitItem)cbUnit.SelectedItem).Code));
 
             nudDensity.Minimum = 0.50M; nudDensity.Maximum = 1.20M; nudDensity.DecimalPlaces = 2;
-            nudDensity.Increment = 0.01M; nudDensity.Width = 90;
+            nudDensity.Increment = 0.01M; nudDensity.Width = 80;
             nudDensity.Value = (decimal)FuelUnits.DefaultDensityKgPerL;
             nudDensity.ValueChanged += (s, e) => OnInputChanged(() => _state.SetManualDensity((double)nudDensity.Value));
             btnResetDensity.Text = "Default";
             btnResetDensity.AutoSize = true;
             btnResetDensity.Click += (s, e) => OnInputChanged(() => _state.ResetDensity(_cache?.Stats));
 
+            foreach (Control c in new Control[] { cbAircraft, tbDeparture, tbArrival, nudDistance, nudReserve, cbUnit, nudDensity })
+                FuelTheme.Input(c);
+            FuelTheme.Flat(btnResetDensity);
+
+            // départ et arrivée sur la même ligne
+            var route = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = FuelTheme.Back };
+            route.Controls.Add(tbDeparture);
+            route.Controls.Add(new Label { Text = "Arrival", AutoSize = true, ForeColor = FuelTheme.Muted, Margin = new Padding(12, 6, 6, 3) });
+            route.Controls.Add(tbArrival);
+
+            AddSection(grid, "FLIGHT");
             AddRow(grid, "Aircraft type", cbAircraft);
-            AddRow(grid, "Departure (ICAO)", tbDeparture);
-            AddRow(grid, "Arrival (ICAO)", tbArrival);
+            AddRow(grid, "Departure", route);
             AddRow(grid, "Distance (NM)", nudDistance, lbDistanceSource);
             AddRow(grid, "Reserve (min)", nudReserve);
             AddRow(grid, "Unit", cbUnit);
-            AddRow(grid, "Density (kg/L)", nudDensity, btnResetDensity);
+            lbDensityCaption = AddRow(grid, "Density (kg/L)", nudDensity, btnResetDensity);
 
-            AddSeparator(grid);
-            lbTotal.Font = new Font("Arial", 12F, FontStyle.Bold);
+            AddSection(grid, "FUEL TO LOAD");
+            lbTotal.Font = new Font("Segoe UI", 22F, FontStyle.Bold);
+            lbTotal.ForeColor = FuelTheme.Accent;
+            lbTotal.AutoSize = true;
+            lbTotal.Margin = new Padding(3, 0, 3, 4);
+            grid.Controls.Add(lbTotal);
+            grid.SetColumnSpan(lbTotal, 3);
             AddRow(grid, "Trip", lbTrip);
             AddRow(grid, "Reserve", lbReserve);
-            AddRow(grid, "Total to load", lbTotal);
             AddRow(grid, "Estimated cost", lbCost);
             AddRow(grid, "Based on", lbReference);
             AddRow(grid, "Fuel on board", lbOnBoard);
             AddRow(grid, "Margin", lbMargin);
 
-            lbMessage.AutoSize = true; lbMessage.MaximumSize = new Size(420, 0); lbMessage.ForeColor = Color.DarkRed;
+            lbMessage.AutoSize = true; lbMessage.MaximumSize = new Size(440, 0); lbMessage.ForeColor = FuelTheme.Warning;
+            lbMessage.Margin = new Padding(3, 8, 3, 3);
             grid.Controls.Add(lbMessage);
             grid.SetColumnSpan(lbMessage, 3);
 
-            AddSeparator(grid);
-            lbDataStatus.AutoSize = true; lbDataStatus.MaximumSize = new Size(320, 0); lbDataStatus.ForeColor = Color.DimGray;
+            AddSection(grid, "DATA");
+            lbDataStatus.AutoSize = true; lbDataStatus.MaximumSize = new Size(320, 0); lbDataStatus.ForeColor = FuelTheme.Muted;
+            lbDataStatus.Anchor = AnchorStyles.Left;
             btnUpdate.Text = "Update data";
             btnUpdate.AutoSize = true;
+            btnUpdate.Anchor = AnchorStyles.Left;
             btnUpdate.Click += BtnUpdate_Click;
+            FuelTheme.Flat(btnUpdate);
             grid.Controls.Add(lbDataStatus);
             grid.SetColumnSpan(lbDataStatus, 2);
             grid.Controls.Add(btnUpdate);
@@ -139,11 +159,15 @@ namespace FuelPlannerPlugin
             ResumeLayout(true);
             ShowResult(_state.Compute(null));
             lbDataStatus.Text = "Fuel data not loaded yet.";
+            SyncComputedFields();
         }
 
-        private static void AddRow(TableLayoutPanel grid, string caption, Control input, Control extra = null)
+        private Label lbDensityCaption;
+
+        /// <summary>Ajoute une ligne libellé / champ / complément ; renvoie le libellé.</summary>
+        private static Label AddRow(TableLayoutPanel grid, string caption, Control input, Control extra = null)
         {
-            var lb = new Label { Text = caption, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 10, 3) };
+            var lb = new Label { Text = caption, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 5, 14, 3), ForeColor = FuelTheme.Muted };
             input.Anchor = AnchorStyles.Left;
             grid.Controls.Add(lb);
             grid.Controls.Add(input);
@@ -156,14 +180,30 @@ namespace FuelPlannerPlugin
             {
                 grid.Controls.Add(new Label { AutoSize = true });
             }
-            if (input is Label l) l.AutoSize = true;
+            if (input is Label l)
+            {
+                l.AutoSize = true;
+                l.ForeColor = FuelTheme.Text;
+            }
+            return lb;
         }
 
-        private static void AddSeparator(TableLayoutPanel grid)
+        /// <summary>Titre de section, avec un filet.</summary>
+        private static void AddSection(TableLayoutPanel grid, string title)
         {
-            var sep = new Label { BorderStyle = BorderStyle.Fixed3D, Height = 2, Width = 420, Margin = new Padding(3, 8, 3, 8) };
-            grid.Controls.Add(sep);
-            grid.SetColumnSpan(sep, 3);
+            var lb = new Label
+            {
+                Text = title,
+                AutoSize = true,
+                ForeColor = FuelTheme.Section,
+                Font = new Font("Segoe UI", 8.25F, FontStyle.Bold),
+                Margin = new Padding(3, grid.Controls.Count == 0 ? 2 : 12, 3, 0),
+            };
+            grid.Controls.Add(lb);
+            grid.SetColumnSpan(lb, 3);
+            var line = new Label { BackColor = FuelTheme.Line, Height = 1, Width = 440, AutoSize = false, Margin = new Padding(3, 2, 3, 6) };
+            grid.Controls.Add(line);
+            grid.SetColumnSpan(line, 3);
         }
 
         private sealed class UnitItem
@@ -201,8 +241,12 @@ namespace FuelPlannerPlugin
                 lbDistanceSource.Text = _state.DistanceIsComputed ? "computed" : "";
                 decimal dens = Math.Min(nudDensity.Maximum, Math.Max(nudDensity.Minimum, (decimal)Math.Round(_state.Density, 2)));
                 if (nudDensity.Value != dens) nudDensity.Value = dens;
-                nudDensity.Enabled = FuelUnits.NeedsDensity(_state.Unit);
-                btnResetDensity.Enabled = nudDensity.Enabled && _state.DensityIsManual;
+                bool needsDensity = FuelUnits.NeedsDensity(_state.Unit);
+                nudDensity.Enabled = needsDensity;
+                btnResetDensity.Enabled = needsDensity && _state.DensityIsManual;
+                // densité affichée seulement pour les litres et les gallons
+                nudDensity.Visible = btnResetDensity.Visible = needsDensity;
+                if (lbDensityCaption != null) lbDensityCaption.Visible = needsDensity;
             }
             finally
             {
@@ -226,6 +270,7 @@ namespace FuelPlannerPlugin
         private void Recompute()
         {
             ShowResult(_state.Compute(_cache?.Stats, FuelOnBoardKg()));
+            if (_downloading && _cache?.Stats == null) lbMessage.Text = DownloadingText;
         }
 
         private void ShowResult(PlanDisplay r)
@@ -248,12 +293,12 @@ namespace FuelPlannerPlugin
             if (r.Margin.HasValue)
             {
                 lbMargin.Text = (r.Margin.Value >= 0 ? "+" : "") + Fmt(r.Margin.Value, "0.0") + sfx;
-                lbMargin.ForeColor = r.Margin.Value >= 0 ? Color.DarkGreen : Color.DarkRed;
+                lbMargin.ForeColor = r.Margin.Value >= 0 ? FuelTheme.Good : FuelTheme.Bad;
             }
             else
             {
                 lbMargin.Text = "-";
-                lbMargin.ForeColor = SystemColors.ControlText;
+                lbMargin.ForeColor = FuelTheme.Text;
             }
         }
 
@@ -294,6 +339,7 @@ namespace FuelPlannerPlugin
             {
                 Task<bool> t = Cache.EnsureFreshAsync();
                 OnStatsChanged(); // données du fichier local tout de suite
+                if (!t.IsCompleted) ShowDownloading();
                 btnUpdate.Enabled = false;
                 await t;
             }
@@ -303,6 +349,7 @@ namespace FuelPlannerPlugin
             }
             finally
             {
+                _downloading = false;
                 btnUpdate.Enabled = true;
             }
             OnStatsChanged();
@@ -315,7 +362,9 @@ namespace FuelPlannerPlugin
             btnUpdate.Enabled = false;
             try
             {
-                done = await Cache.RefreshManualAsync();
+                Task<bool> t = Cache.RefreshManualAsync();
+                if (!t.IsCompleted) ShowDownloading();
+                done = await t;
             }
             catch (Exception ex)
             {
@@ -323,12 +372,25 @@ namespace FuelPlannerPlugin
             }
             finally
             {
+                _downloading = false;
                 btnUpdate.Enabled = true;
             }
             OnStatsChanged();
             // après OnStatsChanged, qui réécrit le message du calcul
             if (!done && _cache?.LastError == null) lbMessage.Text = "Data was updated less than a minute ago.";
         }
+
+        /// <summary>Le site met du temps à répondre : on le dit, plutôt qu'un « No fuel data » qui fait croire à une panne.</summary>
+        private void ShowDownloading()
+        {
+            _downloading = true;
+            lbDataStatus.Text = DownloadingText;
+            if (_cache?.Stats == null) lbMessage.Text = DownloadingText;
+        }
+
+        private const string DownloadingText = "Downloading fuel data from the site...";
+        /// <summary>Vrai pendant un téléchargement : une saisie ne remet pas « No fuel data ».</summary>
+        private bool _downloading;
 
         private async Task RefreshIfUnknownAircraftAsync()
         {
@@ -379,7 +441,7 @@ namespace FuelPlannerPlugin
             }
             _state.RefreshDefaultDensity(stats);
             SyncComputedFields();
-            lbDataStatus.Text = DataStatusText();
+            lbDataStatus.Text = _downloading ? DownloadingText : DataStatusText();
             Recompute();
         }
 
