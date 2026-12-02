@@ -1726,12 +1726,14 @@ namespace SimAddon
                     this.WindowState = FormWindowState.Normal;
                     btn.Text = "1";
                     btn.Tag = "maximize";
+                    btn.ToolTipText = "Maximize"; // sans ça, l'infobulle affiche la lettre Marlett ("1" ou "2")
                 }
                 else
                 {
                     this.WindowState = FormWindowState.Maximized;
                     btn.Text = "2";
                     btn.Tag = "restore";
+                    btn.ToolTipText = "Restore"; // sans ça, l'infobulle affiche la lettre Marlett ("1" ou "2")
                 }
             }
         }

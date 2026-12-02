@@ -396,6 +396,7 @@ namespace SimAddon
             btnClose.Name = "btnClose";
             btnClose.Size = new Size(30, 23);
             btnClose.Text = "r";
+            btnClose.ToolTipText = "Close";
             btnClose.Click += btnClose_Click;
             // 
             // btnMaximize
@@ -409,6 +410,7 @@ namespace SimAddon
             btnMaximize.Size = new Size(30, 23);
             btnMaximize.Tag = "maximize";
             btnMaximize.Text = "1";
+            btnMaximize.ToolTipText = "Maximize";
             btnMaximize.Click += btnMaximize_Click;
             // 
             // btnMinimize
@@ -421,6 +423,7 @@ namespace SimAddon
             btnMinimize.Name = "btnMinimize";
             btnMinimize.Size = new Size(30, 23);
             btnMinimize.Text = "0";
+            btnMinimize.ToolTipText = "Minimize";
             btnMinimize.Click += btnMinimize_Click;
             // 
             // Form1
