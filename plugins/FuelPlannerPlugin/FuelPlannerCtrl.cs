@@ -121,8 +121,6 @@ namespace FuelPlannerPlugin
             AddRow(grid, "Departure", route);
             AddRow(grid, "Distance (NM)", nudDistance, lbDistanceSource);
             AddRow(grid, "Reserve (min)", nudReserve);
-            AddRow(grid, "Unit", cbUnit);
-            lbDensityCaption = AddRow(grid, "Density (kg/L)", nudDensity, btnResetDensity);
 
             AddSection(grid, "FUEL TO LOAD");
             lbTotal.Font = new Font("Segoe UI", 22F, FontStyle.Bold);
@@ -131,6 +129,9 @@ namespace FuelPlannerPlugin
             lbTotal.Margin = new Padding(3, 0, 3, 4);
             grid.Controls.Add(lbTotal);
             grid.SetColumnSpan(lbTotal, 3);
+            // unité d'affichage sous le total (JF, 03/12), la densité avec elle (litres et gallons seulement)
+            AddRow(grid, "Unit", cbUnit);
+            lbDensityCaption = AddRow(grid, "Density (kg/L)", nudDensity, btnResetDensity);
             AddRow(grid, "Trip", lbTrip);
             AddRow(grid, "Reserve", lbReserve);
             AddRow(grid, "Estimated cost", lbCost);

@@ -138,6 +138,16 @@ static class FuelInterfaceTests
                 if (byRef.TryGetValue(cur, out var nm) && !order.Contains(nm)) order.Add(nm);
             Check(string.Join(",", order) == string.Join(",", names), "27a ordre de tabulation : avion, départ, arrivée, distance, réserve, unité, densité, Default, Update (" + string.Join(",", order) + ")");
 
+            // 27a2. (JF, 03/12) l'unité est sous le gros total orange, dans FUEL TO LOAD, pas dans FLIGHT ;
+            // la densité la suit (elle n'a de sens que pour l'unité choisie)
+            cbUnit.SelectedIndex = 2; Pump27(50); // litres : densité visible
+            int yOf(Control c) => c.Parent.PointToScreen(c.Location).Y;
+            var lbTrip = Field<Label>(ctrl, "lbTrip");
+            var nudReserve = Field<NumericUpDown>(ctrl, "nudReserve");
+            Check(yOf(nudReserve) < yOf(lbTotal) && yOf(lbTotal) < yOf(cbUnit) && yOf(cbUnit) < yOf(nudDensity) && yOf(nudDensity) < yOf(lbTrip),
+                  "27a2 placement : réserve < total < unité < densité < Trip (" + yOf(nudReserve) + ", " + yOf(lbTotal) + ", " + yOf(cbUnit) + ", " + yOf(nudDensity) + ", " + yOf(lbTrip) + ")");
+            cbUnit.SelectedIndex = 0; Pump27(50);
+
             // 27b. copie de la veille, site lent : copie affichée tout de suite, calcul possible, Update grisé
             tabs.SelectedTab = fuelPage;
             Pump27();
@@ -173,6 +183,12 @@ static class FuelInterfaceTests
             cbUnit.SelectedIndex = 2; // litres
             Pump27(50);
             Check(nudDensity.Visible && nudDensity.Enabled && !btnReset.Enabled, "27d litres : densité visible et modifiable, Default grisé (densité par défaut)");
+            // 27d2. (03/12) onglet affiché : le libellé « Density (kg/L) » est sur la ligne de son champ, sous l'unité, et visible avec lui
+            var lbDensityCaption = Field<Label>(ctrl, "lbDensityCaption");
+            int yOfD(Control c) => c.Parent.PointToScreen(c.Location).Y;
+            Check(lbDensityCaption.Visible && Math.Abs(yOfD(lbDensityCaption) - yOfD(nudDensity)) < nudDensity.Height
+                  && yOfD(cbUnit) < yOfD(nudDensity) && yOfD(lbTotal) < yOfD(cbUnit) && yOfD(nudDensity) < yOfD(Field<Label>(ctrl, "lbTrip")),
+                  "27d2 onglet affiché, litres : total < unité < densité (libellé sur la même ligne) < Trip (" + yOfD(lbTotal) + ", " + yOfD(cbUnit) + ", " + yOfD(nudDensity) + ", libellé " + yOfD(lbDensityCaption) + ")");
             nudDensity.Value = 0.75M;
             Pump27(50);
             string totalL075 = lbTotal.Text;
@@ -180,6 +196,7 @@ static class FuelInterfaceTests
                   "27d densité saisie 0,75 : manuelle, Default actif");
             cbUnit.SelectedIndex = 0; Pump27(50);
             Check(!nudDensity.Visible && !btnReset.Visible && lbTotal.Text == totalKg, "27d retour au kg : densité masquée, total en kg inchangé (" + lbTotal.Text + ")");
+            Check(!lbDensityCaption.Visible, "27d2 retour au kg : libellé de la densité masqué avec son champ");
             cbUnit.SelectedIndex = 1; Pump27(50);
             Check(!nudDensity.Visible, "27d livres : densité masquée");
             cbUnit.SelectedIndex = 2; Pump27(50);
