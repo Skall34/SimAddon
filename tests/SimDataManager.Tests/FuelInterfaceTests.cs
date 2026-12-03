@@ -404,11 +404,19 @@ static class FuelInterfaceTests
             }
             Check(labels >= 20 && bad == 0, "texte blanc hérité de SimAddon : " + labels + " textes et champs lisibles (contraste ≥ 4,5)" + (bad > 0 ? " ; illisibles :" + worst : ""));
             Check(Contrast(ctrl.ForeColor, ctrl.BackColor) >= 4.5 && Lum(ctrl.BackColor) < 0.1, "fond de l'onglet sombre, comme les autres onglets de SimAddon");
+            // JF (03/12) : « le fond est trop noir » ; choix sur aperçu : bleu ardoise
+            Check(ctrl.BackColor.ToArgb() == Color.FromArgb(52, 73, 94).ToArgb() && Contrast(ctrl.BackColor, Color.Black) >= 2.0,
+                  "fond bleu ardoise (52,73,94), pas noir (" + ctrl.BackColor + ", " + Contrast(ctrl.BackColor, Color.Black).ToString("0.0") + " contre le noir)");
             foreach (var b in new[] { "btnUpdate", "btnResetDensity" })
             {
                 var btn = Field<Button>(ctrl, b);
                 Check(btn.FlatStyle == FlatStyle.Flat && Contrast(btn.ForeColor, btn.BackColor) >= 4.5, b + " : bouton plat, texte lisible");
             }
+            // bouton plat désactivé : WinForms ignore ForeColor et dessine le texte en ControlPaint.Dark(BackColor)
+            Check(Contrast(ControlPaint.Dark(FuelTheme.ButtonDisabled), FuelTheme.ButtonDisabled) >= 4.5,
+                  "bouton désactivé : texte réellement dessiné (ControlPaint.Dark) lisible (" + Contrast(ControlPaint.Dark(FuelTheme.ButtonDisabled), FuelTheme.ButtonDisabled).ToString("0.00") + ")");
+            Check(Contrast(FuelTheme.Section, FuelTheme.Back) >= 3.0 && Field<Button>(ctrl, "btnUpdate").FlatAppearance.BorderSize >= 1,
+                  "boutons : liseré visible sur le fond ardoise");
             foreach (var col in new[] { FuelTheme.Good, FuelTheme.Bad, FuelTheme.Warning, FuelTheme.Accent, FuelTheme.Muted, FuelTheme.Section })
                 Check(Contrast(col, FuelTheme.Back) >= 4.5, "couleur " + col + " lisible sur le fond de l'onglet (marge, avertissement, total)");
 

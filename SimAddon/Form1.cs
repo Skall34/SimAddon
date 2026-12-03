@@ -125,6 +125,8 @@ namespace SimAddon
             Text += " on " + Properties.Settings.Default.FlyingNetwork;
         }
 
+        private ToolStripLabel lblTitle;
+
         //private bool modifiedFuel;
         public Form1()
         {
@@ -155,6 +157,23 @@ namespace SimAddon
 
             // Insérer en dernier (se retrouvera à guauche des autres boutons de la menustrip)
             menuStrip1.Items.Add(ledConnectionStatus);
+
+            // Nom de l'application dans la barre, comme un titre de fenêtre (JF, 03/12/2026) :
+            // ajouté après la LED, il s'affiche à sa gauche. Un élément de la barre reçoit le clic à la place de la barre :
+            // on relaie la souris pour qu'un clic sur le titre déplace la fenêtre comme le reste de la barre
+            // (les gestionnaires lisent Cursor.Position, pas les coordonnées de l'événement).
+            lblTitle = new ToolStripLabel
+            {
+                Text = "SimAddon",
+                Alignment = ToolStripItemAlignment.Right,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                Margin = new Padding(0, 1, 6, 2),
+            };
+            lblTitle.MouseDown += menuStrip1_MouseDown;
+            lblTitle.MouseMove += menuStrip1_MouseMove;
+            lblTitle.MouseUp += menuStrip1_MouseUp;
+            menuStrip1.Items.Add(lblTitle);
 
             // create and show splash as early as possible
             splashScreen = new LoadingForm();

@@ -649,5 +649,16 @@ static class FuelPlannerTests
         string form = File.ReadAllText(Path.Combine(root, "SimAddon", "Form1.cs"));
         var handler = Regex.Match(form, @"void btnMaximize_Click\(.*?\n        \}", RegexOptions.Singleline).Value;
         Check(handler.Contains("ToolTipText = \"Restore\"") && handler.Contains("ToolTipText = \"Maximize\""), "agrandir / restaurer : l'infobulle suit l'état de la fenêtre");
+        // JF (03/12) : « SimAddon » écrit dans la barre, comme un titre de fenêtre, à gauche de la LED et des boutons
+        var titre = Regex.Match(form, @"new ToolStripLabel\s*\{[^}]*Text = ""SimAddon""[^}]*\}", RegexOptions.Singleline).Value;
+        Check(titre.Contains("Alignment = ToolStripItemAlignment.Right"), "barre de titre : libellé « SimAddon » aligné à droite avec les boutons");
+        int iLed = form.IndexOf("menuStrip1.Items.Add(ledConnectionStatus)");
+        int iTitre = form.IndexOf("menuStrip1.Items.Add(lblTitle)");
+        Check(iLed > 0 && iTitre > iLed, "barre de titre : « SimAddon » ajouté après la LED, donc affiché à sa gauche");
+        // Testeur (03/12) : un élément de la barre reçoit le clic à la place de la barre (ToolStrip.OnMouseDown ne lève
+        // MouseDown que hors des éléments) ; sans relais, cliquer sur « SimAddon » ne déplace plus la fenêtre, alors que
+        // cet endroit était une zone vide qui la déplaçait (vu au banc : déplacement armé=False sur le titre, True sur HEAD).
+        bool relaie = Regex.IsMatch(form, @"lblTitle\.MouseDown\s*\+=") && Regex.IsMatch(form, @"lblTitle\.MouseMove\s*\+=") && Regex.IsMatch(form, @"lblTitle\.MouseUp\s*\+=");
+        Check(titre.Length == 0 || relaie, "barre de titre : un clic sur « SimAddon » déplace la fenêtre comme le reste de la barre (MouseDown, MouseMove, MouseUp relayés)");
     }
 }

@@ -5,25 +5,28 @@ using System.Windows.Forms;
 namespace FuelPlannerPlugin
 {
     /// <summary>
-    /// Couleurs de l'onglet, reprises du thème sombre de SimAddon (Form1 : fond des onglets 37,37,38,
-    /// barre d'état 0,122,204 ; Flight Recorder : orange 255,128,0). Toutes les couleurs sont posées
+    /// Couleurs de l'onglet. Fond bleu ardoise (choisi par JF le 03/12/2026 sur aperçu : le gris 37,37,38
+    /// était « trop noir » ; chaque onglet de SimAddon a sa teinte : Recorder orange, Flight plan brun,
+    /// Météo sarcelle). Textes secondaires éclaircis pour garder un contraste ≥ 4,5. Toutes les couleurs sont posées
     /// explicitement : la fenêtre principale a son texte en blanc, qu'un contrôle hérite sinon
     /// (02/12/2026 : libellés blancs sur fond clair, illisibles).
     /// </summary>
     public static class FuelTheme
     {
-        public static readonly Color Back = Color.FromArgb(37, 37, 38);
-        public static readonly Color Field = Color.FromArgb(51, 51, 55);
-        public static readonly Color Text = Color.FromArgb(230, 230, 230);
-        public static readonly Color Muted = Color.FromArgb(170, 170, 170);
-        public static readonly Color Section = Color.FromArgb(120, 170, 220);
-        public static readonly Color Accent = Color.FromArgb(255, 140, 26);
+        public static readonly Color Back = Color.FromArgb(52, 73, 94);
+        public static readonly Color Field = Color.FromArgb(74, 95, 116);
+        public static readonly Color Text = Color.FromArgb(235, 235, 235);
+        public static readonly Color Muted = Color.FromArgb(205, 205, 205);
+        public static readonly Color Section = Color.FromArgb(175, 210, 245);
+        public static readonly Color Accent = Color.FromArgb(255, 160, 60);
         public static readonly Color Button = Color.FromArgb(0, 122, 204);
-        public static readonly Color ButtonDisabled = Color.FromArgb(70, 70, 74);
-        public static readonly Color Good = Color.FromArgb(110, 210, 110);
-        public static readonly Color Bad = Color.FromArgb(255, 110, 110);
-        public static readonly Color Warning = Color.FromArgb(255, 190, 90);
-        public static readonly Color Line = Color.FromArgb(70, 70, 74);
+        // un bouton plat désactivé ignore ForeColor : WinForms dessine son texte en ControlPaint.Dark(BackColor) ;
+        // ce gris-bleu clair lui garde un contraste ≥ 4,5 (relecteur interface, 03/12/2026)
+        public static readonly Color ButtonDisabled = Color.FromArgb(140, 158, 176);
+        public static readonly Color Good = Color.FromArgb(140, 230, 140);
+        public static readonly Color Bad = Color.FromArgb(255, 160, 160);
+        public static readonly Color Warning = Color.FromArgb(255, 205, 120);
+        public static readonly Color Line = Color.FromArgb(92, 113, 134);
 
         /// <summary>Rapport de contraste WCAG 2 entre deux couleurs (1 à 21 ; 4,5 minimum pour du texte).</summary>
         public static double Contrast(Color a, Color b)
@@ -54,13 +57,21 @@ namespace FuelPlannerPlugin
         public static void Flat(Button b)
         {
             b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 0;
+            // liseré clair : le bleu du bouton se détache peu du fond ardoise (contraste 2,1)
+            b.FlatAppearance.BorderSize = 1;
+            b.FlatAppearance.BorderColor = Section;
             b.BackColor = Button;
             b.ForeColor = Color.White;
             b.UseVisualStyleBackColor = false;
             b.Cursor = Cursors.Hand;
             b.Padding = new Padding(6, 1, 6, 1);
-            b.EnabledChanged += (s, e) => b.BackColor = b.Enabled ? Button : ButtonDisabled;
+            b.EnabledChanged += (s, e) =>
+            {
+                b.BackColor = b.Enabled ? Button : ButtonDisabled;
+                // désactivé, WinForms dessine le texte en ControlPaint.Dark(BackColor) quel que soit ForeColor :
+                // on l'annonce tel quel pour que ForeColor dise la vérité
+                b.ForeColor = b.Enabled ? Color.White : ControlPaint.Dark(ButtonDisabled);
+            };
         }
     }
 }
