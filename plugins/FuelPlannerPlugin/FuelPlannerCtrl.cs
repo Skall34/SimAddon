@@ -41,6 +41,7 @@ namespace FuelPlannerPlugin
         private readonly Label lbOnBoard = new Label();
         private readonly Label lbMargin = new Label();
         private readonly Label lbMessage = new Label();
+        private readonly Label lbMethod = new Label();
         private readonly Label lbDataStatus = new Label();
         private readonly Button btnUpdate = new Button();
 
@@ -135,7 +136,16 @@ namespace FuelPlannerPlugin
             AddRow(grid, "Trip", lbTrip);
             AddRow(grid, "Reserve", lbReserve);
             AddRow(grid, "Estimated cost", lbCost);
-            AddRow(grid, "Based on", lbReference);
+            var lbReferenceCaption = AddRow(grid, "Based on", lbReference);
+            // phrase longue : sur les deux colonnes de droite (sans élargir celle des champs), retour à la ligne au besoin
+            var filler = grid.Controls[grid.Controls.Count - 1]; // cellule vide ajoutée par AddRow
+            grid.Controls.Remove(filler);
+            filler.Dispose();
+            grid.SetColumnSpan(lbReference, 2);
+            lbReference.MaximumSize = new Size(380, 0);
+            // sur deux lignes, le libellé reste en face de la première
+            lbReferenceCaption.Anchor = lbReference.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            lbReference.Margin = new Padding(3, 5, 3, 3);
             AddRow(grid, "Fuel on board", lbOnBoard);
             AddRow(grid, "Margin", lbMargin);
 
@@ -145,6 +155,13 @@ namespace FuelPlannerPlugin
             grid.SetColumnSpan(lbMessage, 3);
 
             AddSection(grid, "DATA");
+            // la méthode en une phrase (JF, 03/12) ; même calcul que skywings-fuel-planner et api_fuel_stats.php
+            lbMethod.Text = "Method: trip = distance x average burn per NM, reserve = average burn per hour x reserve time. "
+                          + "Averages from Skywings flights, outliers excluded.";
+            lbMethod.AutoSize = true; lbMethod.MaximumSize = new Size(440, 0); lbMethod.ForeColor = FuelTheme.Muted;
+            lbMethod.Margin = new Padding(3, 0, 3, 6);
+            grid.Controls.Add(lbMethod);
+            grid.SetColumnSpan(lbMethod, 3);
             lbDataStatus.AutoSize = true; lbDataStatus.MaximumSize = new Size(320, 0); lbDataStatus.ForeColor = FuelTheme.Muted;
             lbDataStatus.Anchor = AnchorStyles.Left;
             btnUpdate.Text = "Update data";
@@ -205,6 +222,16 @@ namespace FuelPlannerPlugin
             var line = new Label { BackColor = FuelTheme.Line, Height = 1, Width = 440, AutoSize = false, Margin = new Padding(3, 2, 3, 6) };
             grid.Controls.Add(line);
             grid.SetColumnSpan(line, 3);
+        }
+
+        /// <summary>Ligne « Based on » (texte voulu par JF, 03/12). En repli, pas de « aucun vol sur ce type » :
+        /// le repli sert aussi quand aucun type n'est choisi ou quand sa conso est écartée.</summary>
+        internal static string ReferenceText(ConsoChoice c)
+        {
+            string flights = c.NbVols + (c.NbVols == 1 ? " flight" : " flights");
+            return c.GlobalFallback
+                ? "average of all " + c.NbVols + " fleet " + (c.NbVols == 1 ? "flight" : "flights") + ", from Skywings database"
+                : "average of " + flights + " with this type, from Skywings database";
         }
 
         private sealed class UnitItem
@@ -287,9 +314,7 @@ namespace FuelPlannerPlugin
             lbReserve.Text = Fmt(r.Reserve) + sfx + " (" + Fmt(r.Kg.ReserveMin, "0") + " min)";
             lbTotal.Text = r.TotalCeil.ToString(CultureInfo.InvariantCulture) + sfx;
             lbCost.Text = r.Cost.HasValue ? Fmt(r.Cost.Value) : "-";
-            lbReference.Text = r.Choice.GlobalFallback
-                ? "fleet average, " + r.Choice.NbVols + " flights"
-                : r.Choice.NbVols + " flights with this type";
+            lbReference.Text = ReferenceText(r.Choice);
             lbOnBoard.Text = r.OnBoard.HasValue ? Fmt(r.OnBoard.Value, "0.0") + sfx : "-";
             if (r.Margin.HasValue)
             {

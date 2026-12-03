@@ -172,6 +172,30 @@ static class FuelInterfaceTests
                   "27b réponse reçue (autre thread) : date du jour affichée (« " + lbDataStatus.Text + " »)");
             Check(btnUpdate.Enabled && lbTotal.Text == totalPendant, "27b après la réponse : Update réactivé, même total (" + lbTotal.Text + ")");
 
+            // 27b2. (JF, 03/12) source et méthode dites au pilote
+            var lbRef = Field<Label>(ctrl, "lbReference");
+            int refRight(Label l) => ctrl.PointToClient(l.Parent.PointToScreen(l.Location)).X + l.Width;
+            Check(lbRef.Text.StartsWith("average of ") && Has(lbRef.Text, "flights with this type") && lbRef.Text.EndsWith("from Skywings database") && refRight(lbRef) <= 520,
+                  "27b2 Based on : « average of N flights with this type, from Skywings database », dans la largeur (« " + lbRef.Text + " », bord droit " + refRight(lbRef) + ")");
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETAIRCRAFT, value = "Unknown type XYZ" }); Pump27(50);
+            Check(lbRef.Text.StartsWith("average of all ") && Has(lbRef.Text, "fleet flights") && !Has(lbRef.Text, "none") && lbRef.Text.EndsWith("from Skywings database") && refRight(lbRef) <= 520,
+                  "27b2 type sans vols : moyenne de toute la flotte, même mention, sans « none with this type » (faux si aucun type ou conso écartée) (« " + lbRef.Text + " », bord droit " + refRight(lbRef) + ")");
+            // singulier pour un seul vol
+            var refText = typeof(FuelPlannerCtrl).GetMethod("ReferenceText", BindingFlags.NonPublic | BindingFlags.Static);
+            string one = refText?.Invoke(null, new object[] { new ConsoChoice { KgPerNm = 1, NbVols = 1, GlobalFallback = false } }) as string;
+            string oneFleet = refText?.Invoke(null, new object[] { new ConsoChoice { KgPerNm = 1, NbVols = 1, GlobalFallback = true } }) as string;
+            Check(one == "average of 1 flight with this type, from Skywings database" && oneFleet == "average of all 1 fleet flight, from Skywings database",
+                  "27b2 un seul vol : « 1 flight », pas « 1 flights » (« " + one + " » / « " + oneFleet + " »)");
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETAIRCRAFT, value = "TST A320" }); Pump27(50);
+            Label method = null;
+            var stack = new Stack<Control>(new Control[] { ctrl });
+            while (stack.Count > 0) { var c = stack.Pop(); if (c is Label l && l.Text.StartsWith("Method:")) method = l; foreach (Control k in c.Controls) stack.Push(k); }
+            Check(method != null && method.Visible && Has(method.Text, "per NM") && Has(method.Text, "per hour")
+                  && method.Parent.PointToScreen(method.Location).Y < lbDataStatus.Parent.PointToScreen(lbDataStatus.Location).Y
+                  && method.Parent.PointToScreen(method.Location).Y > lbTotal.Parent.PointToScreen(lbTotal.Location).Y
+                  && refRight(method) <= 520 && method.ForeColor == FuelTheme.Muted,
+                  "27b2 DATA : une phrase « Method: … » (conso par NM, par heure) au-dessus de l'état des données, dans la largeur (« " + method?.Text + " »)");
+
             // 27c. Update dans la minute : aucune requête, message « less than a minute », pas de « Downloading »
             btnUpdate.PerformClick();
             Pump27(100);
