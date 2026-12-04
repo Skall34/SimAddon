@@ -289,7 +289,7 @@ namespace SimAddon
 
             // Page d'accueil HTML : à ouvrir une fois la connexion sim établie (voir TimerMain_Tick)
             _showWelcomePending = Properties.Settings.Default.ShowWelcomeAtStartup;
-            var welcomeItem = new ToolStripMenuItem("Page d'accueil SimAddon");
+            var welcomeItem = new ToolStripMenuItem("Suivi du vol en direct");
             welcomeItem.Click += (s, e) =>
             {
                 try { WelcomePage.Show(BuildWelcomeData()); }
@@ -297,8 +297,8 @@ namespace SimAddon
             };
             linksToolStripMenuItem.DropDownItems.Insert(0, welcomeItem);
 
-            // Option désactivable : afficher (ou non) la page d'accueil au lancement
-            welcomeAtStartupToolStripMenuItem = new ToolStripMenuItem("Afficher la page d'accueil au lancement")
+            // Option désactivable : ouvrir (ou non) le suivi du vol quand le simulateur est connecté
+            welcomeAtStartupToolStripMenuItem = new ToolStripMenuItem("Ouvrir le suivi du vol quand le simulateur est connecté")
             {
                 CheckOnClick = true,
                 Checked = Properties.Settings.Default.ShowWelcomeAtStartup
