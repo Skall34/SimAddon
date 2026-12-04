@@ -19,7 +19,6 @@ namespace SimAddon
             public string SimSource = "";        // "SimBridge (UDP X-Plane)" ou "FSUIPC/XUIPC"
             public bool SimConnected;
             public string AircraftType = "";
-            public string AircraftUiName = "";
             public string TailNumber = "";
             public double Lat, Lon, AltFt, IasKt;
             public bool OnGround;
@@ -41,10 +40,20 @@ namespace SimAddon
             }
         }
 
+        /// <summary>
+        /// Version affichée sur la page : celle du titre de la fenêtre (AssemblyVersion, posée
+        /// par la CI depuis le tag), sur 3 chiffres. Pas Application.ProductVersion, qui vaut
+        /// « 1.0.0+hash du commit » en release (JF, 04/12/2026).
+        /// </summary>
+        public static string VersionAffichee(Version v)
+        {
+            return v != null ? v.ToString(3) : "";
+        }
+
         private static string Esc(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+            return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
         }
 
         /// <summary>Écrit le fichier HTML (sans ouvrir le navigateur).</summary>
@@ -75,7 +84,10 @@ namespace SimAddon
         private static string BuildHtml(Data d)
         {
             string cs = Esc(d.Callsign);
-            string site = d.SiteUrl.TrimEnd('/');
+            string site = (d.SiteUrl ?? "").Trim().TrimEnd('/');
+            // Comme SiteConnection.BuildLoginSuccessHtml : pas d'icône si l'adresse du site n'est pas en http(s)
+            bool siteValide = Uri.TryCreate(site, UriKind.Absolute, out Uri siteUri)
+                && (siteUri.Scheme == Uri.UriSchemeHttps || siteUri.Scheme == Uri.UriSchemeHttp);
             // Page des vols du pilote : skywings.ovh/pages/flights.php?callsign=CALLSIGN
             string volsUrl = site + "/pages/flights.php?callsign=" + Uri.EscapeDataString(d.Callsign ?? "");
             // Sans simulateur détecté : "Non connecté" (pas l'état résiduel du dernier vol)
@@ -97,7 +109,8 @@ namespace SimAddon
             string simText = d.SimConnected ? "Connecté — " + Esc(d.SimSource) : "Simulateur non détecté";
             string plane = !string.IsNullOrEmpty(d.AircraftType) ? Esc(d.AircraftType) : "Non détecté";
             if (!string.IsNullOrEmpty(d.TailNumber)) plane += " · " + Esc(d.TailNumber);
-            string pos = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            // sans simulateur : texte d'attente plutôt que « 0.000000 / 0.000000 — alt 0 ft »
+            string pos = !d.SimConnected ? "En attente du simulateur" : string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "{0:0.000000} / {1:0.000000} — alt {2:0} ft — IAS {3:0} kt — {4}",
                 d.Lat, d.Lon, d.AltFt, d.IasKt, d.OnGround ? "au sol" : "en vol");
 
@@ -105,7 +118,11 @@ namespace SimAddon
             sb.Append("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>");
             sb.Append("<meta name='viewport' content='width=device-width, initial-scale=1'>");
             sb.Append("<meta http-equiv='refresh' content='5'>");
-            sb.Append("<title>SkyWings · SimAddon · ").Append(cs).Append("</title><style>");
+            sb.Append("<title>SkyWings · SimAddon · ").Append(cs).Append("</title>");
+            // Icône du site sur l'onglet (même fichier que la page de connexion, SiteConnection)
+            if (siteValide)
+                sb.Append("<link rel='icon' type='image/png' href='").Append(Esc(site + "/assets/images/favicon-16x16.png")).Append("'>");
+            sb.Append("<style>");
             sb.Append(@"
 :root{--blue:#004080;--blue2:#478ED4;--bg:#f4f6f8;--card:#ffffff;--hover:#e6f0ff;--green:#2e7d32;--red:#c62828;}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -113,19 +130,19 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--bl
 header{background:var(--blue);color:#fff;border-radius:12px;padding:20px 28px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);}
 header h1{font-size:22px;font-weight:600;letter-spacing:.5px;}
 header h1 span{color:#9ec3ff;font-weight:400;}
-.badge{background:var(--blue2);color:#fff;font-size:18px;font-weight:700;padding:6px 16px;border-radius:999px;}
+.badge{background:#fff;color:var(--blue);font-size:18px;font-weight:700;padding:6px 16px;border-radius:999px;}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:20px;}
 .card{background:var(--card);border-radius:12px;padding:16px 18px;box-shadow:0 1px 4px rgba(0,64,128,.12);border-top:3px solid var(--blue2);}
-.card h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#6b7f99;margin-bottom:8px;}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#5a6b7d;margin-bottom:8px;}
 .card .val{font-size:17px;font-weight:600;color:#1a2b3c;word-break:break-word;}
 .card .sub{font-size:13px;color:#5a6b7d;margin-top:4px;}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;}
 .links{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;}
-.links a{background:var(--blue2);color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px;transition:background .2s;}
-.links a:hover{background:var(--blue);}
+.links a{background:var(--blue);color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;font-size:14px;transition:background .2s;}
+.links a:hover{background:#002b57;}
 .links a.alt{background:#fff;color:var(--blue);border:1px solid var(--blue2);}
 .links a.alt:hover{background:var(--hover);}
-footer{margin-top:24px;font-size:12px;color:#7a8aa0;text-align:center;}
+footer{margin-top:24px;font-size:12px;color:#5a6b7d;text-align:center;}
 ");
             sb.Append("</style></head><body>");
             sb.Append("<header><h1>SkyWings <span>· SimAddon</span></h1>");
@@ -134,14 +151,13 @@ footer{margin-top:24px;font-size:12px;color:#7a8aa0;text-align:center;}
 
             sb.Append("<div class='grid'>");
             sb.Append("<div class='card'><h2>Simulateur</h2><div class='val'><span class='dot' style='background:").Append(simColor).Append("'></span>").Append(simText).Append("</div>");
-            sb.Append("<div class='sub'>SimAddon v").Append(Esc(d.AppVersion)).Append("</div></div>");
+            // sans le suffixe « +hash » éventuel de la version informative
+            string appVersion = (d.AppVersion ?? "").Split('+')[0];
+            sb.Append("<div class='sub'>SimAddon v").Append(Esc(appVersion)).Append("</div></div>");
 
             sb.Append("<div class='card'><h2>Statut du vol</h2><div class='val'><span class='dot' style='background:").Append(fsColor).Append("'></span>").Append(Esc(fsLabel)).Append("</div></div>");
 
-            sb.Append("<div class='card'><h2>Avion (SIM)</h2><div class='val'>").Append(plane).Append("</div>");
-            if (!string.IsNullOrEmpty(d.AircraftUiName) && d.AircraftUiName != d.AircraftType)
-                sb.Append("<div class='sub'>UI : ").Append(Esc(d.AircraftUiName)).Append("</div>");
-            sb.Append("</div>");
+            sb.Append("<div class='card'><h2>Avion (SIM)</h2><div class='val'>").Append(plane).Append("</div></div>");
 
             sb.Append("<div class='card'><h2>Position</h2><div class='val'>").Append(Esc(pos)).Append("</div></div>");
 
@@ -179,9 +195,9 @@ footer{margin-top:24px;font-size:12px;color:#7a8aa0;text-align:center;}
             sb.Append("</div>");
 
             sb.Append("<div class='links'>");
-            if (!string.IsNullOrEmpty(cs)) sb.Append("<a target='_blank' rel='noopener' href='").Append(volsUrl).Append("'>Mes vols · ").Append(cs).Append("</a>");
-            sb.Append("<a target='_blank' rel='noopener' href='").Append(site).Append("' class='alt'>Site SkyWings</a>");
-            sb.Append("<a target='_blank' rel='noopener' href='").Append(site).Append("/pages/documentation.php' class='alt'>Documentation</a>");
+            if (!string.IsNullOrEmpty(cs)) sb.Append("<a target='_blank' rel='noopener' href='").Append(Esc(volsUrl)).Append("'>Mes vols · ").Append(cs).Append("</a>");
+            sb.Append("<a target='_blank' rel='noopener' href='").Append(Esc(site)).Append("' class='alt'>Site SkyWings</a>");
+            sb.Append("<a target='_blank' rel='noopener' href='").Append(Esc(site + "/pages/documentation.php")).Append("' class='alt'>Documentation</a>");
             sb.Append("</div>");
 
             sb.Append("<footer>SimAddon · page générée à ").Append(Esc(d.GeneratedAt)).Append(" · se rafraîchit toutes les 5 s</footer>");

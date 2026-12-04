@@ -1185,36 +1185,19 @@ namespace FlightRecPlugin
         }
 
         /// <summary>
-        /// Mission initiale au démarrage (dernière immat restaurée) :
-        /// 1. si l'avion sélectionné doit passer son vol de contrôle (ControleAFaire=1),
-        ///    on force la mission de contrôle (EstControle=1) ;
-        /// 2. sinon, si aucune mission n'est sélectionnée, on prend la mission par défaut
-        ///    (active, accepte tous les types d'avion).
-        /// On pose .Text (et non SelectedItem) pour ne pas déclencher le filtre réseau des
-        /// avions au démarrage.
+        /// Mission initiale au démarrage (dernière immat restaurée) : la mission de contrôle si
+        /// l'avion doit la faire (ControleAFaire=1), sinon aucune (Mission.Initiale).
         /// </summary>
         private void ApplyMissionInitiale()
         {
             Avion selected = cbImmat.SelectedItem as Avion;
-            if (selected != null && selected.ControleAFaire == 1)
+            Mission missionControle = Mission.Initiale(selected, data.missions);
+            if (missionControle != null)
             {
-                Mission missionControle = data.missions.FirstOrDefault(m => m.EstControle == 1);
-                if (missionControle != null)
-                {
-                    cbMission.SelectedItem = missionControle;
-                    Logger.WriteLine("Avion " + selected.Immat + " en vol de contrôle : mission forcée à '" + missionControle.Libelle + "'");
-                    return;
-                }
+                cbMission.SelectedItem = missionControle;
+                Logger.WriteLine("Avion " + selected.Immat + " en vol de contrôle : mission forcée à '" + missionControle.Libelle + "'");
             }
-            if (string.IsNullOrEmpty(cbMission.Text))
-            {
-                Mission def = Mission.ParDefaut(data.missions);
-                if (def != null)
-                {
-                    cbMission.Text = def.Libelle;
-                    Logger.WriteLine("Aucune mission sélectionnée : mission par défaut '" + def.Libelle + "'");
-                }
-            }
+            // sinon aucune mission : la combo affiche « Choisir votre mission » (cbMission_DrawItem)
         }
 
 
@@ -1713,22 +1696,43 @@ namespace FlightRecPlugin
             btnSaveSettings.Enabled = true;
         }
 
-        private void SaveCallSign()
+        /// <summary>
+        /// Indicatif saisi, nettoyé (espaces, majuscules) s'il a le format du site : 3 lettres
+        /// puis 4 chiffres (ex. SKY0000) ; null sinon. Cas réel du 02/12/2026 : un indicatif mal formé
+        /// (Y oublié) envoyé au site pendant 1 h 30, 194 refus « pilote inconnu ».
+        /// </summary>
+        public static string IndicatifNormalise(string saisie)
         {
-            //met le callsign en majuscules
-            tbCallsign.Text = tbCallsign.Text.ToUpper();
+            if (saisie == null) return null;
+            string ind = saisie.Trim().ToUpperInvariant();
+            return Regex.IsMatch(ind, "^[A-Z]{3}[0-9]{4}$", RegexOptions.CultureInvariant) ? ind : null;
+        }
+
+        /// <summary>Enregistre l'indicatif s'il est valide ; sinon prévient le pilote et n'enregistre rien.</summary>
+        private bool SaveCallSign()
+        {
+            string ind = IndicatifNormalise(tbCallsign.Text);
+            if (ind == null)
+            {
+                ledCheckCallsign.Color = Color.Red;
+                ShowMsgBox("Invalid callsign \"" + tbCallsign.Text + "\".\nExpected: 3 letters followed by 4 digits (e.g. SKY0000).",
+                    "Callsign", MessageBoxButtons.OK);
+                return false;
+            }
+            tbCallsign.Text = ind;
             //recupere le texte dans le setting
             Settings.Default.callsign = tbCallsign.Text;
             //sauve le setting
             Settings.Default.Save();
             //desactive le bouton de sauvegarde.
             this.btnSaveSettings.Enabled = false;
-
+            ledCheckCallsign.Color = Color.LightGreen;
+            return true;
         }
         //sauvegarde du callsign comme setting de l'application
         private void BtnSaveSettings_Click(object sender, EventArgs e)
         {
-            SaveCallSign();
+            if (!SaveCallSign()) return;
 
             SimEventArg eventArg = new SimEventArg();
             eventArg.reason = SimEventArg.EventType.SETCALLSIGN;
@@ -1795,7 +1799,15 @@ namespace FlightRecPlugin
                     return;
                 }
 
-                values["callsign"] = tbCallsign.Text;
+                // Même source que l'envoi du vol et le voyant (la zone de texte), contrôlée :
+                // le 02/12/2026, un indicatif mal formé a été envoyé au site 194 fois.
+                string indicatif = IndicatifNormalise(tbCallsign.Text);
+                if (indicatif == null)
+                {
+                    Logger.WriteLine("UpdatePlaneStatus: invalid callsign '" + tbCallsign.Text + "', status not sent");
+                    return;
+                }
+                values["callsign"] = indicatif;
                 values["plane"] = forceImmat == null ? plane.Immat : forceImmat;
                 values["departure_icao"] = lbStartIata.Text;
                 values["flying"] = isFlying.ToString();
@@ -2034,7 +2046,7 @@ namespace FlightRecPlugin
                     cbMission.Enabled = true;
                     // Si la mission de contrôle était sélectionnée (posée automatiquement pour
                     // l'ancien avion en attente de contrôle), la liste avait été réduite à cette
-                    // seule mission : on la restaure complète et on retombe sur la mission par défaut.
+                    // seule mission : on la restaure complète et la mission est vidée (« Choisir votre mission »).
                     Mission courante = cbMission.SelectedItem as Mission;
                     Mission nouvelle = Mission.ApresChangementAvion(courante, selectedPlane, data.missions);
                     if (!Mission.Equals(nouvelle, courante))
@@ -2091,7 +2103,7 @@ namespace FlightRecPlugin
         {
             string planeNomComplet = data.GetAircraftType();
 
-            if (tbCallsign.Text == string.Empty)
+            if (IndicatifNormalise(tbCallsign.Text) == null)
             {
                 ledCheckCallsign.Color = Color.Red;
             }
@@ -2523,11 +2535,27 @@ namespace FlightRecPlugin
             }
         }
 
+        /// <summary>Texte de la combo mission tant que le pilote n'a rien choisi (JF, 04/12/2026).</summary>
+        internal const string TexteChoixMission = "Choisir votre mission";
+
         private void cbMission_DrawItem(object sender, DrawItemEventArgs e)
         {
             // Draw the background of the item.
             e.DrawBackground();
             Brush myBrush = Brushes.Black;
+            // Zone d'édition sans sélection (index -1) : invite en gris. Seulement dessinée :
+            // cbMission.Text reste vide, donc rien n'est envoyé au site comme mission.
+            if (e.Index < 0)
+            {
+                // Combo focalisée : Windows passe State=Selected, fond Highlight (bleu) où le gris
+                // serait illisible -> HighlightText. Sinon GrayText (#6D6D6D, contraste 5,2:1 sur blanc).
+                Brush invite = (e.State & DrawItemState.Selected) == DrawItemState.Selected
+                    ? SystemBrushes.HighlightText
+                    : SystemBrushes.GrayText;
+                using (var sf = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter, LineAlignment = StringAlignment.Center })
+                    e.Graphics.DrawString(TexteChoixMission, e.Font, invite, e.Bounds, sf);
+                return;
+            }
             // Determine the color based on the item status
             if (e.Index >= 0)
             {

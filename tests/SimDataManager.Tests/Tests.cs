@@ -210,23 +210,8 @@ static class Tests
     }
 
     // ---------------------------------------------------------------- Mission.ParDefaut
-    static void MissionDefautTests()
-    {
-        Console.WriteLine("== 7. Mission.ParDefaut : mission par défaut au lancement ==");
-        var missions = new List<Mission>
-        {
-            new Mission { Libelle = "Op Liner", Active = 1, EstControle = 0, TypesAutorises = "Liner" },
-            new Mission { Libelle = "Mission De Contrôle", Active = 1, EstControle = 1, TypesAutorises = "*" },
-            new Mission { Libelle = "Lignes Regulieres", Active = 2, EstControle = 0, TypesAutorises = "*" },
-            new Mission { Libelle = "Loisir", Active = 1, EstControle = 0, TypesAutorises = "*" },
-            new Mission { Libelle = "Taxi", Active = 1, EstControle = 0, TypesAutorises = "" }, // champ absent côté serveur
-        };
-        var def = Mission.ParDefaut(missions);
-        Check(def != null && def.Libelle == "Loisir", "par défaut = première mission active, non-contrôle, tous types ('Loisir')");
-        Check(Mission.ParDefaut(null) == null, "liste null -> null (pas de crash)");
-        var sansDefaut = new List<Mission> { new Mission { Libelle = "Op Liner", Active = 1, EstControle = 0, TypesAutorises = "Liner" } };
-        Check(Mission.ParDefaut(sansDefaut) == null, "aucune mission tous-types -> null (mission laissée vide)");
-    }
+    // Section 7 retirée le 04/12/2026 : plus de mission par défaut au lancement (JF).
+    // Remplacée par Mission.Initiale, testée dans AccueilMissionTests (section 29).
 
     // ---------------------------------------------------------------- GPSRecorder
     static void GPSRecorderTests()
@@ -270,14 +255,14 @@ static class Tests
         var avionNormal = new Avion { Immat = "F-GRHU", ControleAFaire = 0 };
 
         var r1 = Mission.ApresChangementAvion(controle, avionNormal, missions);
-        Check(r1 != null && r1.Libelle == "Loisir", "mission contrôle + nouvel avion normal -> mission par défaut ('Loisir')");
+        Check(r1 == null, "mission contrôle + nouvel avion normal -> aucune mission (« Choisir votre mission », JF 04/12)");
         var r2 = Mission.ApresChangementAvion(controle, avionControle, missions);
         Check(r2 != null && r2.EstControle == 1, "mission contrôle + avion encore en attente de contrôle -> inchangée");
         var r3 = Mission.ApresChangementAvion(missions[0], avionNormal, missions);
         Check(r3 != null && r3.Libelle == "Op Liner", "mission normale + avion normal -> inchangée");
         Check(Mission.ApresChangementAvion(null, avionNormal, missions) == null, "aucune mission courante -> null (rien ne change)");
         var r5 = Mission.ApresChangementAvion(controle, null, missions);
-        Check(r5 != null && r5.Libelle == "Loisir", "mission contrôle + avion null -> mission par défaut");
+        Check(r5 == null, "mission contrôle + avion null -> aucune mission");
     }
 
     // ---------------------------------------------------------------- Fieldset vol de contrôle (SaveFlightDialog)
@@ -444,7 +429,6 @@ static class Tests
         SimDataBridgeTests();
         FlightEventsTests();
         FlightNoteTests();
-        MissionDefautTests();
         GPSRecorderTests();
         MissionChangementAvionTests();
         ChampControleActifTests();
@@ -455,6 +439,7 @@ static class Tests
         NoteRemiseAZeroTests();
         FuelPlannerTests.Run(Check);
         FuelTesteurTests.Run(Check); FuelInterfaceTests.Run(Check);
+        AccueilMissionTests.Run(Check); AcarsMissionParcoursTests.Run(Check); IndicatifParcoursTests.Run(Check);
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;

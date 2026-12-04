@@ -16,4 +16,9 @@
     <ProjectReference Include="..\..\plugins\FuelPlannerPlugin\FuelPlannerPlugin.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Page d'accueil de SimAddon (projet exe) : compilée ici pour tester le HTML généré -->
+    <Compile Include="..\..\SimAddon\WelcomePage.cs" Link="Lies\WelcomePage.cs" />
+  </ItemGroup>
+
 </Project>

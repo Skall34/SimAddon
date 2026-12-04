@@ -1622,7 +1622,7 @@ namespace SimAddon
             var d = new WelcomePage.Data
             {
                 Callsign = _simData.Callsign,
-                AppVersion = Application.ProductVersion,
+                AppVersion = WelcomePage.VersionAffichee(version),
                 SimConnected = _simData.isConnectedToSim,
                 SimSource = _simData.UsingBridge ? "SimBridge (UDP X-Plane)" : "FSUIPC/XUIPC",
                 SiteUrl = Properties.Settings.Default.GSheetAPIUrl,
@@ -1637,7 +1637,6 @@ namespace SimAddon
             try
             {
                 d.AircraftType = _simData.GetAircraftType();
-                d.AircraftUiName = _simData.GetAircraftUiName();
                 d.TailNumber = _simData.GetTailNumber();
                 var p = _simData.GetPosition();
                 d.Lat = p.Location.Latitude;

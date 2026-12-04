@@ -22,30 +22,30 @@ namespace SimDataManager
         public string TypesAutorises { get; set; } = "*";
 
         /// <summary>
-        /// Mission par défaut au lancement de l'ACARS : active (Active==1), pas une mission de
-        /// contrôle, et accepte tous les types d'avion (types_autorises '*' ou vide).
+        /// Mission au lancement de l'ACARS (dernière immat restaurée) : la mission de contrôle si
+        /// l'avion doit la faire (ControleAFaire=1), sinon aucune : le pilote choisit
+        /// (« Choisir votre mission »). Plus de mission par défaut (JF, 04/12/2026 : c'était
+        /// « Convoyage », première par ordre alphabétique). La ligne régulière est posée à part,
+        /// quand une réservation est acceptée.
         /// </summary>
-        public static Mission ParDefaut(IEnumerable<Mission> missions)
+        public static Mission Initiale(Avion avion, IEnumerable<Mission> missions)
         {
-            if (missions == null) return null;
-            return missions
-                .Where(m => m.Active == 1 && m.EstControle == 0 && (string.IsNullOrEmpty(m.TypesAutorises) || m.TypesAutorises.Trim() == "*"))
-                .OrderBy(m => m.Libelle)
-                .FirstOrDefault();
+            if (avion == null || missions == null || avion.ControleAFaire != 1) return null;
+            return missions.FirstOrDefault(m => m.EstControle == 1);
         }
 
         /// <summary>
         /// Mission à conserver après un changement d'immatriculation : la mission de contrôle
         /// n'est posée automatiquement que pour un avion en attente de contrôle (ControleAFaire=1).
         /// Si l'utilisateur change d'avion pour un appareil qui n'est PAS en attente de contrôle,
-        /// on retombe sur la mission par défaut ; dans tous les autres cas la mission est inchangée.
+        /// la mission est vidée (le pilote la choisit) ; dans tous les autres cas elle est inchangée.
         /// </summary>
         public static Mission ApresChangementAvion(Mission courante, Avion nouvelAvion, IEnumerable<Mission> toutes)
         {
             if (courante != null && courante.EstControle == 1
                 && (nouvelAvion == null || nouvelAvion.ControleAFaire != 1))
             {
-                return ParDefaut(toutes);
+                return null;
             }
             return courante;
         }
