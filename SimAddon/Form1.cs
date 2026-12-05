@@ -364,7 +364,10 @@ namespace SimAddon
         }
 
 
-        // This method runs 2 times per second (every 500ms). This is set on the timerMain properties.
+        // Cette méthode tourne 10 fois par seconde (toutes les 100 ms) : aucun Interval n'est réglé sur timerMain,
+        // c'est la valeur par défaut d'un Timer WinForms. Toutes les cadences en "counter % N" en dépendent
+        // (N = 10 -> 1 s, 50 -> 5 s, 100 -> 10 s), ici et dans les plugins (GPS, paramètres de vol, carte...).
+        // Ne pas changer l'intervalle sans revoir ces cadences (JF, 05/12/2026 : on ne touche pas aux timers).
         private async void TimerMain_Tick(object sender, EventArgs e)
         {
 
