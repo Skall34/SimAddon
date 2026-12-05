@@ -108,7 +108,7 @@
             // valDepFuel
             // 
             valDepFuel.Location = new System.Drawing.Point(51, 77);
-            valDepFuel.Maximum = new decimal(new int[] { 99999, 0, 0, 0 });
+            valDepFuel.Maximum = new decimal(new int[] { 999999, 0, 0, 0 });
             valDepFuel.Name = "valDepFuel";
             valDepFuel.Size = new System.Drawing.Size(200, 23);
             valDepFuel.TabIndex = 4;
@@ -177,7 +177,7 @@
             // valArrFuel
             // 
             valArrFuel.Location = new System.Drawing.Point(55, 77);
-            valArrFuel.Maximum = new decimal(new int[] { 99999, 0, 0, 0 });
+            valArrFuel.Maximum = new decimal(new int[] { 999999, 0, 0, 0 });
             valArrFuel.Name = "valArrFuel";
             valArrFuel.Size = new System.Drawing.Size(200, 23);
             valArrFuel.TabIndex = 7;
@@ -243,7 +243,7 @@
             // valCargo
             // 
             valCargo.Location = new System.Drawing.Point(52, 48);
-            valCargo.Maximum = new decimal(new int[] { 99999, 0, 0, 0 });
+            valCargo.Maximum = new decimal(new int[] { 999999, 0, 0, 0 });
             valCargo.Name = "valCargo";
             valCargo.Size = new System.Drawing.Size(200, 23);
             valCargo.TabIndex = 1;

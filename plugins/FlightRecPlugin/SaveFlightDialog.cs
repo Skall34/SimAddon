@@ -63,7 +63,7 @@ namespace FlightRecPlugin
             }
             set
             {
-                valCargo.Value = (decimal)value;
+                PoserValeur(valCargo, value);
             }
         }
         public string DepartureICAO
@@ -85,7 +85,7 @@ namespace FlightRecPlugin
             }
             set
             {
-                valDepFuel.Value = (decimal)value;
+                PoserValeur(valDepFuel, value);
             }
         }
         public DateTime DepartureTime
@@ -129,7 +129,7 @@ namespace FlightRecPlugin
             }
             set
             {
-                valArrFuel.Value = (decimal)value;
+                PoserValeur(valArrFuel, value);
             }
         }
         public string Comment
@@ -211,6 +211,18 @@ namespace FlightRecPlugin
         // Pré-rempli par la détection auto (offset stall warning), mais modifiable manuellement via les cases à cocher.
         public bool StallOk { get => chkStall.Checked; set => chkStall.Checked = value; }
         public bool EngineCutOk { get => chkEngineCut.Checked; set => chkEngineCut.Checked = value; }
+
+        // Valeur lue au simulateur posée dans un champ numérique : jamais d'exception (05/12/2026,
+        // A340-600 de SKY0021 à 102 662 kg alors que le champ plafonnait à 99 999 : la fenêtre
+        // d'envoi ne s'ouvrait pas). NaN ou négatif -> minimum ; au-delà du maximum -> maximum.
+        internal static void PoserValeur(NumericUpDown champ, double valeur)
+        {
+            decimal v;
+            if (double.IsNaN(valeur) || valeur <= (double)champ.Minimum) v = champ.Minimum;
+            else if (valeur >= (double)champ.Maximum) v = champ.Maximum;
+            else v = (decimal)valeur;
+            champ.Value = v;
+        }
 
         public SaveFlightDialog(FlightRecCtrl parent, simData _data)
         {
