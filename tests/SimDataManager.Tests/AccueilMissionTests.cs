@@ -170,17 +170,21 @@ static class AccueilMissionTests
                         return 0.2126 * f(c.R) + 0.7152 * f(c.G) + 0.0722 * f(c.B);
                     }
                     double lf = L(SystemColors.Highlight);
+                    // Seuil : 4,5, ou le contraste du couple Highlight/HighlightText de Windows s'il est plus bas
+                    // (bleu 0,120,215 par défaut : blanc à 4,49:1, aucun texte ne peut faire mieux ; 05/12/2026).
+                    double lt = L(SystemColors.HighlightText);
+                    double seuil = Math.Max(4.4, Math.Min(4.5, (Math.Max(lt, lf) + 0.05) / (Math.Min(lt, lf) + 0.05) - 0.01));
                     int n = 0;
                     for (int x = 0; x < bmp.Width; x++)
                         for (int y = 0; y < bmp.Height; y++)
                         {
                             double lp = L(bmp.GetPixel(x, y));
-                            if ((Math.Max(lp, lf) + 0.05) / (Math.Min(lp, lf) + 0.05) >= 4.5) n++;
+                            if ((Math.Max(lp, lf) + 0.05) / (Math.Min(lp, lf) + 0.05) >= seuil) n++;
                         }
                     return n;
                 }
             }
-            check(Lisibles() > 20, "combo focalisée sans mission : invite lisible sur le fond Highlight (contraste >= 4,5)");
+            check(Lisibles() > 20, "combo focalisée sans mission : invite lisible sur le fond Highlight (contraste >= 4,5, ou celui du couple Windows Highlight/HighlightText, plancher 4,4)");
             Essai(check, "texte affiché : « Choisir votre mission »", () =>
                 (string)typeof(FlightRecCtrl).GetField("TexteChoixMission", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).GetValue(null) == "Choisir votre mission");
         }
