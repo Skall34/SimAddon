@@ -64,6 +64,11 @@ namespace FlightRecPlugin
         private bool gearIsUp;
         private uint flapsPosition;
         private bool _planeReserved;
+        // Avion et indicatif déclarés « en vol » au site (dernier flying=1 accepté) : le flying=0 de
+        // fin de vol libère CET avion, même si la sélection ou la zone d'indicatif ont changé depuis
+        // (06/12/2026 : avions restés « en vol » sur le site).
+        private string _immatDeclareeEnVol;
+        private string _indicatifDeclareEnVol;
         private double _currentFuel;
         private bool _refuelDetected;
         private bool _noEngineFlight;
@@ -1788,12 +1793,16 @@ namespace FlightRecPlugin
                 //check that cbImmat is not null or empty. Only then we can send the update
                 Avion plane = (Avion)cbImmat.SelectedItem;
 
-                if (forceImmat != null)
+                // Libération sans avion imposé : l'avion déclaré en vol, pas la sélection du moment
+                bool liberationDeclaree = isFlying == 0 && forceImmat == null && _immatDeclareeEnVol != null;
+                string immat = liberationDeclaree ? _immatDeclareeEnVol : forceImmat;
+
+                if (immat != null)
                 {
-                    plane = data.avions.Where(a => a.Immat == forceImmat).FirstOrDefault();
+                    plane = data.avions.Where(a => a.Immat == immat).FirstOrDefault();
                 }
 
-                if (plane == null)
+                if (plane == null && !liberationDeclaree)
                 {
                     Logger.WriteLine("Cannot update plane status: selected plane is null");
                     return;
@@ -1801,14 +1810,17 @@ namespace FlightRecPlugin
 
                 // Même source que l'envoi du vol et le voyant (la zone de texte), contrôlée :
                 // le 02/12/2026, un indicatif mal formé a été envoyé au site 194 fois.
-                string indicatif = IndicatifNormalise(tbCallsign.Text);
+                // Libération de l'avion déclaré en vol : l'indicatif de la déclaration (celui du jeton).
+                string indicatif = liberationDeclaree && _indicatifDeclareEnVol != null
+                    ? _indicatifDeclareEnVol
+                    : IndicatifNormalise(tbCallsign.Text);
                 if (indicatif == null)
                 {
                     Logger.WriteLine("UpdatePlaneStatus: invalid callsign '" + tbCallsign.Text + "', status not sent");
                     return;
                 }
                 values["callsign"] = indicatif;
-                values["plane"] = forceImmat == null ? plane.Immat : forceImmat;
+                values["plane"] = immat ?? plane.Immat;
                 values["departure_icao"] = lbStartIata.Text;
                 values["flying"] = isFlying.ToString();
                 values["arrival_icao"] = tbEndICAO.Text;
@@ -1836,12 +1848,19 @@ namespace FlightRecPlugin
                         if (isFlying == 1)
                         {
                             _planeReserved = true;
-                            plane.EnVol = 1;
+                            if (plane != null) plane.EnVol = 1;
+                            _immatDeclareeEnVol = values["plane"];
+                            _indicatifDeclareEnVol = indicatif;
                         }
                         else
                         {
                             _planeReserved = false;
-                            plane.EnVol = 0;
+                            if (plane != null) plane.EnVol = 0;
+                            if (values["plane"] == _immatDeclareeEnVol)
+                            {
+                                _immatDeclareeEnVol = null;
+                                _indicatifDeclareEnVol = null;
+                            }
                         }
                     }
                     else
@@ -2288,7 +2307,10 @@ namespace FlightRecPlugin
 
         private void updatePlaneStatusTimer_Tick(object sender, EventArgs e)
         {
-            UpdatePlaneStatus(_planeReserved ? 1 : 0);
+            // Le minuteur ne tourne que pendant un vol (démarré au début, arrêté à la fin, au reset et
+            // à la fermeture) : toujours « en vol ». Avant le 06/12/2026, un premier flying=1 perdu
+            // faisait envoyer flying=0 toutes les 30 s pendant tout le vol.
+            UpdatePlaneStatus(1);
         }
 
         private void ledCheckAircraft_DoubleClick(object sender, EventArgs e)

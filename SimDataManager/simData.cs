@@ -491,25 +491,73 @@ namespace SimDataManager
                 Logger.WriteLine("UpdatePlaneFromSheet already in progress, skipping this call.");
                 return;
             }
-            updateInProgress = true;
+            // Liste vide : on sort AVANT de prendre le verrou (avant le 06/12/2026, il restait pris
+            // pour toujours et bloquait aussi les statuts en vol).
             if (avions.Count == 0)
             {
                 Logger.WriteLine("planes database is empty, cannot update planes status !");
                 return;
             }
+            updateInProgress = true;
             Avion.UpdateAvionsStatus(httpClient, avions, BASERURL,sessionToken);
             updateInProgress = false;
         }
 
+        // Statuts en vol (api_update_status.php) : un seul envoi à la fois. Verrou propre à ces
+        // statuts (avant le 06/12/2026, partagé avec UpdatePlaneFromSheet).
+        private static readonly SemaphoreSlim _statusLock = new SemaphoreSlim(1, 1);
+        private static TimeSpan _statusRetryDelay = TimeSpan.FromSeconds(5);
+        private const int StatusMaxAttemptsFree = 3;
+
+        /// <summary>
+        /// Envoie le statut de l'avion au site. Le site ne remet l'avion « au sol » (FLOTTE.en_vol = 0)
+        /// que sur flying=0 : ce message ne doit pas se perdre (06/12/2026 : avions restés « en vol »).
+        /// - flying=1 (renvoyé toutes les 30 s) : sauté si un envoi est en cours, un seul essai.
+        /// - flying=0 : attend la fin de l'envoi en cours, jamais sauté ; jusqu'à 3 essais si le site
+        ///   est injoignable ou répond 5xx (pas sur un 4xx, jeton refusé par exemple).
+        /// Rend true seulement si le site a répondu 2xx.
+        /// Les suites tournent hors du fil de l'interface (ConfigureAwait(false)) : à la fermeture de
+        /// SimAddon, ce fil est bloqué par un Sleep de 2 s. Limite : ce qui dépasse ces 2 s (attente
+        /// d'un envoi en cours, nouvel essai à 5 s) est coupé par la fin du programme.
+        /// </summary>
         public async Task<bool> UpdatePlaneStatus(int isFlying, Dictionary<string, string> planedata)
         {
-            if (updateInProgress) {
-                Logger.WriteLine("UpdatePlaneStatus already in progress, skipping this call.");
-                return false;
+            if (isFlying != 0)
+            {
+                if (!await _statusLock.WaitAsync(0).ConfigureAwait(false))
+                {
+                    Logger.WriteLine("UpdatePlaneStatus already in progress, skipping this call.");
+                    return false;
+                }
             }
-            updateInProgress = true;
-            //crée un dictionnaire des valeurs à envoyer
-            bool result = false;
+            else
+            {
+                await _statusLock.WaitAsync().ConfigureAwait(false);
+            }
+
+            try
+            {
+                int maxAttempts = isFlying == 0 ? StatusMaxAttemptsFree : 1;
+                for (int attempt = 1; ; attempt++)
+                {
+                    int code = await SendPlaneStatus(planedata).ConfigureAwait(false);
+                    if (code >= 200 && code < 300) return true;
+                    // 0 = site injoignable (exception)
+                    bool retry = attempt < maxAttempts && (code == 0 || code >= 500);
+                    if (!retry) return false;
+                    Logger.WriteLine("UpdatePlaneStatus: new attempt " + (attempt + 1) + "/" + maxAttempts + " in " + _statusRetryDelay.TotalSeconds + " s");
+                    await Task.Delay(_statusRetryDelay).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _statusLock.Release();
+            }
+        }
+
+        /// <summary>Un envoi à api_update_status.php. Rend le code HTTP, 0 si le site est injoignable.</summary>
+        private async Task<int> SendPlaneStatus(Dictionary<string, string> planedata)
+        {
             string phpUrl = BASERURL + "/api/api_update_status.php";
             Dictionary<string, string> dataToSend = new Dictionary<string, string>(planedata);
             dataToSend["session_token"] = sessionToken;
@@ -518,11 +566,11 @@ namespace SimDataManager
 
             try
             {
-                var response = await httpClient.PostAsync(phpUrl, content);
+                var response = await httpClient.PostAsync(phpUrl, content).ConfigureAwait(false);
 
                 if (response.StatusCode != System.Net.HttpStatusCode.OK)
                 {
-                    string responseContent = await response.Content.ReadAsStringAsync();
+                    string responseContent = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     Logger.WriteLine("Erreur lors de l'envoi des données de vol : " + response.StatusCode);
                     // Affiche tout, même si c'est vide
                     string message = $"api_update_status return code: {response.StatusCode}\nRéponse brute:\n{responseContent}";
@@ -533,13 +581,7 @@ namespace SimDataManager
                     Logger.WriteLine("UpdatePlaneStatus OK");
                 }
 
-                if (!response.IsSuccessStatusCode)
-                {
-                    // Affiche le détail dans le popup
-                    result = false;
-                }
-
-                result = true;
+                return (int)response.StatusCode;
             }
             catch (Exception ex)
             {
@@ -548,10 +590,8 @@ namespace SimDataManager
                 {
                     Logger.WriteLine("Détail de l'erreur : " + ex.InnerException.Message);
                 }
-                result = false;
+                return 0;
             }
-            updateInProgress = false;
-            return result;
         }
 
         private class FlightDataResponse

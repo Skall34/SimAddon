@@ -441,6 +441,7 @@ static class Tests
         FuelTesteurTests.Run(Check); FuelInterfaceTests.Run(Check);
         AccueilMissionTests.Run(Check); AcarsMissionParcoursTests.Run(Check); IndicatifParcoursTests.Run(Check);
         EnvoiGrosPorteurTests.Run(Check);
+        StatutVolTests.Run(Check);
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;
