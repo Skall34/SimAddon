@@ -147,7 +147,7 @@ namespace SimDataManager
         }
 
         //update the list of avions with their status (reserved, in flight, maintenance, available)
-        public static async void UpdateAvionsStatus(HttpClient client, List<Avion> avions, string BASEURL, string token)
+        public static async Task UpdateAvionsStatus(HttpClient client, List<Avion> avions, string BASEURL, string token)
         {
             //fecth the list of planes from the database
             string url = BASEURL + "/api/api_getFlotte.php?session_token=" + Uri.EscapeDataString(token);
@@ -185,6 +185,18 @@ namespace SimDataManager
                     }
                 }
             }
+        }
+
+        /// <summary>Reprend l'état lu sur le site (<paramref name="lu"/>, statut déjà calculé).</summary>
+        public void ReprendreEtat(Avion lu)
+        {
+            Etat = lu.Etat;
+            MaintenanceStatus = lu.MaintenanceStatus;
+            EnVol = lu.EnVol;
+            Reserved = lu.Reserved;
+            ReservedBy = lu.ReservedBy;
+            DernierUtilisateur = lu.DernierUtilisateur;
+            Status = lu.Status;
         }
 
         public bool IsSelectable(string currentCallsign, ReservationMgr.ReservationStatus resaStatus)

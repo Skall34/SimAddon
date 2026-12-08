@@ -484,7 +484,7 @@ namespace SimDataManager
         }
 
         private static bool updateInProgress = false;
-        public void UpdatePlaneFromSheet()
+        public async Task UpdatePlaneFromSheet()
         {
             if (updateInProgress)
             {
@@ -499,8 +499,45 @@ namespace SimDataManager
                 return;
             }
             updateInProgress = true;
-            Avion.UpdateAvionsStatus(httpClient, avions, BASERURL,sessionToken);
-            updateInProgress = false;
+            // Verrou tenu jusqu'à la réponse du site (avant le 08/12/2026, relâché aussitôt :
+            // l'appel n'était pas attendu).
+            try
+            {
+                await Avion.UpdateAvionsStatus(httpClient, avions, BASERURL, sessionToken);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("UpdatePlaneFromSheet: " + ex.Message);
+            }
+            finally
+            {
+                updateInProgress = false;
+            }
+        }
+
+        /// <summary>
+        /// Avions lus sur le site (liste filtrée par mission) remplacés par ceux de la flotte de
+        /// SimAddon, qui reprennent l'état lu. Sans cela, la liste de l'ACARS affichait des copies
+        /// que ni la fin de réservation ni le rafraîchissement ne mettaient à jour : avion resté
+        /// gris et non sélectionnable après un vol sur réservation (JF, 08/12/2026).
+        /// </summary>
+        public List<Avion> AvionsDeLaFlotte(List<Avion> lus)
+        {
+            var resultat = new List<Avion>();
+            foreach (Avion lu in lus)
+            {
+                Avion connu = avions.Find(a => a.Immat == lu.Immat);
+                if (connu != null)
+                {
+                    connu.ReprendreEtat(lu);
+                    resultat.Add(connu);
+                }
+                else
+                {
+                    resultat.Add(lu);
+                }
+            }
+            return resultat;
         }
 
         // Statuts en vol (api_update_status.php) : un seul envoi à la fois. Verrou propre à ces

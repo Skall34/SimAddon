@@ -1521,6 +1521,7 @@ namespace FlightRecPlugin
                         reservation.Reserved = false;
                         //reset the reservation status to unknown for the next flight
                         reservationStatus = ReservationMgr.ReservationStatus.Unknown;
+                        cbImmat.Invalidate(); // l'avion libéré ne doit plus être dessiné en gris
 
                         //clear the mission selection
                         cbMission.SelectedItem = null;
@@ -2527,6 +2528,9 @@ namespace FlightRecPlugin
             {
                 List<Avion> avionsHabilites = await data.FetchAvionsForMissionAsync(missionLibelle);
                 if (avionsHabilites == null) return; //erreur réseau : on garde la liste courante
+                // les avions de la flotte, pas des copies : la fin de réservation et le
+                // rafraîchissement doivent atteindre ce qui est affiché (08/12/2026)
+                avionsHabilites = data.AvionsDeLaFlotte(avionsHabilites);
                 avionsHabilites.Sort();
                 Avion current = cbImmat.SelectedItem as Avion;
                 cbImmat.Items.Clear();
@@ -2594,14 +2598,15 @@ namespace FlightRecPlugin
             }
         }
 
-        private void timerUpdateFleetStatus_Tick(object sender, EventArgs e)
+        private async void timerUpdateFleetStatus_Tick(object sender, EventArgs e)
         {
             //si on est au sol, et moteur arretés, alors on continue de rafraichir les données statiques.
             if (onGround && !atLeastOneEngineFiring)
             {
                 if (data.avions.Count > 0)
                 {
-                    data.UpdatePlaneFromSheet();
+                    await data.UpdatePlaneFromSheet();
+                    cbImmat.Invalidate(); // couleurs de la liste selon l'état relu
                 }
             }
         }
