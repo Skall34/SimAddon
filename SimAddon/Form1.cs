@@ -34,6 +34,11 @@ namespace SimAddon
         private situation currentStatus;
         FormWindowState LastWindowState = FormWindowState.Normal;
 
+        // Sonde de gel de l'interface (12/12/2026) : voir SimDataManager/Diagnostic/SondeGel.cs.
+        // Ne touche à aucun timer : elle mesure seulement.
+        private SimDataManager.Diagnostic.SondeGel? _sondeGel;
+        private readonly SimDataManager.Diagnostic.ChronoTick _chronoTick = new SimDataManager.Diagnostic.ChronoTick();
+
         Version version;
         Collection<TabPage> pluginTabs;
 
@@ -257,6 +262,25 @@ namespace SimAddon
 
             Logger.WriteLine("Starting SimAddon");
 
+            // La sonde démarre une fois la fenêtre affichée, quand la boucle de messages tourne
+            // (avant, le chargement serait compté comme un gel).
+            this.Shown += (s, e) =>
+            {
+                try
+                {
+                    string dossier = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                                                  System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "SimAddon");
+                    _sondeGel = new SimDataManager.Diagnostic.SondeGel(dossier, Logger.WriteLine,
+                        entete: $"SimAddon {version}, page d'accueil {(Properties.Settings.Default.ShowWelcomeAtStartup ? "active" : "inactive")}, "
+                              + $"onglets : {string.Join(", ", plugsMgr.plugins.Select(p => p.getName()))}.");
+                    Logger.WriteLine("Sonde de gel active : " + _sondeGel.CheminJournal);
+                }
+                catch (Exception ex)
+                {
+                    Logger.WriteLine("Sonde de gel non démarrée : " + ex.Message);
+                }
+            };
+
             if (autostart)
             {
                 Logger.WriteLine("Autostarted");
@@ -368,13 +392,37 @@ namespace SimAddon
         // c'est la valeur par défaut d'un Timer WinForms. Toutes les cadences en "counter % N" en dépendent
         // (N = 10 -> 1 s, 50 -> 5 s, 100 -> 10 s), ici et dans les plugins (GPS, paramètres de vol, carte...).
         // Ne pas changer l'intervalle sans revoir ces cadences (JF, 05/12/2026 : on ne touche pas aux timers).
-        private async void TimerMain_Tick(object sender, EventArgs e)
+        private void TimerMain_Tick(object sender, EventArgs e)
         {
-
+            // Chronométrage des étapes (sonde de gel, 12/12/2026) : une ligne « Tick lent » si le passage
+            // dépasse 500 ms (au plus une toutes les 5 s). Le finally garantit que l'étape courante est
+            // effacée même si une exception sort du passage. Le contenu du passage n'a pas changé.
+            _chronoTick.Commencer();
             try
             {
+                TickPrincipal();
+            }
+            finally
+            {
+                string? tickLent = _chronoTick.Terminer();
+                if (tickLent != null && (DateTime.Now - _dernierTickLent).TotalSeconds >= 5)
+                {
+                    _dernierTickLent = DateTime.Now;
+                    Logger.WriteLine(tickLent);
+                }
+            }
+        }
+
+        private DateTime _dernierTickLent = DateTime.MinValue;
+
+        private void TickPrincipal()
+        {
+            try
+            {
+                _chronoTick.Etape("Etat de connexion");
                 UpdateLabelConnectionStatus();
 
+                _chronoTick.Etape("Page d'accueil (welcome.html)");
                 // Page d'accueil : ouverture différée jusqu'à la connexion sim, puis refresh périodique
                 if (_showWelcomePending && _simData.isConnectedToSim)
                 {
@@ -390,7 +438,9 @@ namespace SimAddon
                 }
 
                 //rafraichis les données venant du simu
+                _chronoTick.Etape("Lecture du simulateur (simData.Refresh)");
                 _simData.Refresh();
+                _chronoTick.Etape("Lecture des valeurs du simulateur");
                 currentStatus.counter++;
                 //si le counter arrive à 1000, le remet à 0 pour éviter un overflow
                 if (currentStatus.counter >= 1000)
@@ -456,6 +506,7 @@ namespace SimAddon
             {
                 try
                 {
+                    _chronoTick.Etape("Onglet " + plugin.getName() + " (updateSituation)");
                     plugin.updateSituation(currentStatus);
                 }
                 catch (Exception ex)
@@ -531,6 +582,7 @@ namespace SimAddon
             if (!isCanceled)
             {
                 _simData.CloseConnection();
+                _sondeGel?.Dispose();
                 //stop and flush the traces 
                 Logger.Dispose();
             }
