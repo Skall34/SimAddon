@@ -212,6 +212,19 @@ namespace FlightRecPlugin
         public bool StallOk { get => chkStall.Checked; set => chkStall.Checked = value; }
         public bool EngineCutOk { get => chkEngineCut.Checked; set => chkEngineCut.Checked = value; }
 
+        // Vol de contrôle envoyé sans la case stall : le site le refuse (vol rejeté, mails au pilote et à l'admin).
+        // 13/12/2026 : SKY0014 sur F-GNEO (X-Plane), alarme de l'avion non vue par SimBridge, vol rejeté
+        // puis renvoyé après avoir coché la case. On demande maintenant confirmation avant l'envoi.
+        public const string MessageStallAConfirmer =
+            "La case « Limite de décrochage effectuée (stall) » n'est pas cochée.\n\n" +
+            "Sans elle, le site refusera ce vol de contrôle.\n" +
+            "SimAddon ne détecte pas l'alarme de décrochage de tous les avions : si vous avez fait " +
+            "la limite de décrochage, répondez Non, cochez la case, puis envoyez.\n\n" +
+            "Envoyer quand même ?";
+
+        /// <summary>Vrai si la case stall est active (vol de contrôle) et non cochée.</summary>
+        public bool StallAConfirmer() => chkStall.Enabled && !chkStall.Checked;
+
         // Valeur lue au simulateur posée dans un champ numérique : jamais d'exception (05/12/2026,
         // A340-600 de SKY0021 à 102 662 kg alors que le champ plafonnait à 99 999 : la fenêtre
         // d'envoi ne s'ouvrait pas). NaN ou négatif -> minimum ; au-delà du maximum -> maximum.
@@ -438,6 +451,15 @@ namespace FlightRecPlugin
                 result = false;
             }
 
+            // vol de contrôle sans la case stall : question avant l'envoi (Non = retour à la fenêtre, sur la case)
+            if (result && StallAConfirmer()
+                && pluginCtrl.ShowMsgBox(MessageStallAConfirmer, "Vol de contrôle", MessageBoxButtons.YesNo) != DialogResult.Yes)
+            {
+                btnCancel.Enabled = true;
+                btnSave.Enabled = true;
+                chkStall.Focus();
+                return;
+            }
 
             if (result)
             {
