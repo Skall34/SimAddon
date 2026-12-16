@@ -1531,6 +1531,9 @@ namespace FlightRecPlugin
 
                     }
 
+                    // vol de contrôle accepté : l'avion n'a plus de contrôle à faire
+                    ApresVolAccepte(saveFlightDialog.Immat, saveFlightDialog.Mission);
+
                     //reset le vol sans demande de confirmation
                     resetFlight(true);
                     currentState = STATE.WAITING;
@@ -1561,6 +1564,74 @@ namespace FlightRecPlugin
 
         }
 
+
+        /// <summary>
+        /// Combo mission selon le vol de contrôle de l'avion choisi : un avion "contrôle à faire"
+        /// ne peut prendre que la mission de contrôle (combo bloquée dessus) ; un avion normal
+        /// retrouve la liste complète et perd la mission de contrôle (« Choisir votre mission »).
+        /// Appelée au changement d'avion, après un vol de contrôle accepté et quand la relecture
+        /// de la flotte change le flag de l'avion choisi (16/12/2026).
+        /// </summary>
+        private void AppliquerMissionControle(Avion selectedPlane)
+        {
+            if (selectedPlane == null) return;
+            // Vol de contrôle post-maintenance : un avion "contrôle à faire" ne peut prendre
+            // que la mission de contrôle -> on bloque la combo mission dessus
+            if (selectedPlane.ControleAFaire == 1)
+            {
+                List<Mission> missionsControle = cbMission.Items.Cast<Mission>().Where(m => m.EstControle == 1).ToList();
+                if (missionsControle.Count == 0)
+                {
+                    // liste filtrée sans la mission de contrôle : on la reprend de la liste complète
+                    missionsControle = data.missions.Where(m => m.EstControle == 1).ToList();
+                }
+                if (missionsControle.Count > 0)
+                {
+                    if (missionsControle.Count < cbMission.Items.Count || !cbMission.Items.Contains(missionsControle[0]))
+                    {
+                        cbMission.Items.Clear();
+                        cbMission.Items.AddRange(missionsControle.ToArray());
+                        cbMission.DisplayMember = "Libelle";
+                    }
+                    cbMission.SelectedItem = missionsControle[0];
+                }
+                cbMission.Enabled = false;
+            }
+            else if (reservationStatus != ReservationMgr.ReservationStatus.Accepted)
+            {
+                // avion normal : la combo mission redevient modifiable (hors réservation)
+                cbMission.Enabled = true;
+                // Si la mission de contrôle était sélectionnée (posée automatiquement pour
+                // l'ancien avion en attente de contrôle), la liste avait été réduite à cette
+                // seule mission : on la restaure complète et la mission est vidée (« Choisir votre mission »).
+                Mission courante = cbMission.SelectedItem as Mission;
+                Mission nouvelle = Mission.ApresChangementAvion(courante, selectedPlane, data.missions);
+                if (!Mission.Equals(nouvelle, courante))
+                {
+                    cbMission.Items.Clear();
+                    cbMission.Items.AddRange(data.missions.Where(m => !string.IsNullOrEmpty(m.Libelle)).ToArray());
+                    cbMission.DisplayMember = "Libelle";
+                    cbMission.SelectedItem = nouvelle;
+                    Logger.WriteLine("Avion " + selectedPlane.Immat + " sans vol de contrôle : mission remise à '" + (nouvelle != null ? nouvelle.Libelle : "") + "'");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Vol accepté par le site : s'il portait la mission de contrôle, l'avion est remis en
+        /// service localement et la mission de contrôle est retirée pour le vol suivant.
+        /// </summary>
+        private void ApresVolAccepte(string immat, string mission)
+        {
+            Avion libere = Avion.ControleEffectue(data.avions, immat, mission, data.missions);
+            if (libere == null) return;
+            Logger.WriteLine("Vol de contrôle accepté : " + immat + " remis en service");
+            if (cbImmat.SelectedItem is Avion choisi && choisi.Immat == immat)
+            {
+                AppliquerMissionControle(choisi);
+            }
+            cbImmat.Invalidate();
+        }
 
         private void resetFlight(bool force) //force ==true => pas de demande de confirmation
         {
@@ -1647,6 +1718,10 @@ namespace FlightRecPlugin
                 {
                     reservation.checkedOnce = false;
                 }
+
+                // mission selon le vol de contrôle de l'avion choisi : cbMission.Text = "" ne vide pas
+                // une DropDownList, la mission de contrôle restait après un vol de contrôle (16/12/2026)
+                AppliquerMissionControle(cbImmat.SelectedItem as Avion);
 
                 Logger.WriteLine("Flight reset");
             }
@@ -2043,41 +2118,7 @@ namespace FlightRecPlugin
                     }
                 }
 
-                // Vol de contrôle post-maintenance : un avion "contrôle à faire" ne peut prendre
-                // que la mission de contrôle -> on bloque la combo mission dessus
-                if (selectedPlane.ControleAFaire == 1)
-                {
-                    List<Mission> missionsControle = cbMission.Items.Cast<Mission>().Where(m => m.EstControle == 1).ToList();
-                    if (missionsControle.Count > 0)
-                    {
-                        if (missionsControle.Count < cbMission.Items.Count)
-                        {
-                            cbMission.Items.Clear();
-                            cbMission.Items.AddRange(missionsControle.ToArray());
-                            cbMission.DisplayMember = "Libelle";
-                        }
-                        cbMission.SelectedItem = missionsControle[0];
-                    }
-                    cbMission.Enabled = false;
-                }
-                else if (reservationStatus != ReservationMgr.ReservationStatus.Accepted)
-                {
-                    // avion normal : la combo mission redevient modifiable (hors réservation)
-                    cbMission.Enabled = true;
-                    // Si la mission de contrôle était sélectionnée (posée automatiquement pour
-                    // l'ancien avion en attente de contrôle), la liste avait été réduite à cette
-                    // seule mission : on la restaure complète et la mission est vidée (« Choisir votre mission »).
-                    Mission courante = cbMission.SelectedItem as Mission;
-                    Mission nouvelle = Mission.ApresChangementAvion(courante, selectedPlane, data.missions);
-                    if (!Mission.Equals(nouvelle, courante))
-                    {
-                        cbMission.Items.Clear();
-                        cbMission.Items.AddRange(data.missions.Where(m => !string.IsNullOrEmpty(m.Libelle)).ToArray());
-                        cbMission.DisplayMember = "Libelle";
-                        cbMission.SelectedItem = nouvelle;
-                        Logger.WriteLine("Avion " + selectedPlane.Immat + " sans vol de contrôle : mission remise à '" + (nouvelle != null ? nouvelle.Libelle : "") + "'");
-                    }
-                }
+                AppliquerMissionControle(selectedPlane);
 
                 //push this event, so that other plugins are notified that the plane was selected
                 SimEventArg eventArg = new SimEventArg();
@@ -2605,8 +2646,17 @@ namespace FlightRecPlugin
             {
                 if (data.avions.Count > 0)
                 {
+                    Avion choisi = cbImmat.SelectedItem as Avion;
+                    int controleAvant = choisi != null ? choisi.ControleAFaire : 0;
                     await data.UpdatePlaneFromSheet();
                     cbImmat.Invalidate(); // couleurs de la liste selon l'état relu
+                    // flag de contrôle changé sur le site pour l'avion choisi (vol de contrôle
+                    // validé ailleurs, sortie de maintenance) : mission recalculée, hors vol en cours
+                    if (choisi != null && choisi.ControleAFaire != controleAvant && currentState == STATE.WAITING)
+                    {
+                        Logger.WriteLine("Avion " + choisi.Immat + " : contrôle à faire relu = " + choisi.ControleAFaire);
+                        AppliquerMissionControle(choisi);
+                    }
                 }
             }
         }

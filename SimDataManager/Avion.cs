@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 
@@ -166,6 +167,10 @@ namespace SimDataManager
                     avion.EnVol = planeInDB.EnVol;
                     avion.Reserved = planeInDB.Reserved;
                     avion.ReservedBy = planeInDB.ReservedBy;
+                    // vol de contrôle post-maintenance : le site lève ou pose le flag pendant que
+                    // SimAddon tourne (avant le 16/12/2026, jamais relu : mission de contrôle restée
+                    // imposée après un vol de contrôle accepté, vol suivant refusé)
+                    avion.ControleAFaire = planeInDB.ControleAFaire;
                     //update the status
                     if ((avion.EnVol != 0) || (avion.Reserved != 0))
                     {
@@ -196,7 +201,25 @@ namespace SimDataManager
             Reserved = lu.Reserved;
             ReservedBy = lu.ReservedBy;
             DernierUtilisateur = lu.DernierUtilisateur;
+            ControleAFaire = lu.ControleAFaire;
             Status = lu.Status;
+        }
+
+        /// <summary>
+        /// Vol accepté par le site : s'il portait la mission de contrôle, le site a remis l'avion en
+        /// service (controle_a_faire = 0, marquerControleEffectue côté site). On fait de même dans la
+        /// flotte de SimAddon sans attendre la relecture, sinon la mission de contrôle reste imposée
+        /// au vol suivant et le site le refuse (SKY2802, 16/12/2026).
+        /// Retourne l'avion mis à jour, ou null si rien ne change.
+        /// </summary>
+        public static Avion ControleEffectue(IEnumerable<Avion> avions, string immat, string missionLibelle, IEnumerable<Mission> missions)
+        {
+            if (avions == null || missions == null || string.IsNullOrEmpty(immat) || string.IsNullOrEmpty(missionLibelle)) return null;
+            if (!missions.Any(m => m.Libelle == missionLibelle && m.EstControle == 1)) return null;
+            Avion avion = avions.FirstOrDefault(a => a.Immat == immat);
+            if (avion == null || avion.ControleAFaire != 1) return null;
+            avion.ControleAFaire = 0;
+            return avion;
         }
 
         public bool IsSelectable(string currentCallsign, ReservationMgr.ReservationStatus resaStatus)

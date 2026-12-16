@@ -445,6 +445,7 @@ static class Tests
         FlotteAffichageTests.Run(Check);
         SondeGelTests.Run(Check);
         ConfirmationStallTests.Run(Check);
+        VolControleEnchaineTests.Run(Check);
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;
