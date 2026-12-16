@@ -194,6 +194,44 @@ static class VolControleEnchaineTests
         Attendre(() => t.IsCompleted, 5000);
     }
 
+    /// <summary>
+    /// Vol de contrôle sur F-TSTC envoyé par le vrai saveFlight() ; la fenêtre d'envoi (modale)
+    /// est fermée avec <paramref name="reponse"/> par un timer, comme le ferait le pilote ou le
+    /// retour du site. Faux site local (flotte, statut en vol) ; planesdb.json dans un dossier temporaire.
+    /// </summary>
+    static (bool, string) EnvoiReel(DialogResult reponse, Func<Banc, (bool, string)> verifier)
+    {
+        string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "simaddon-tests-44-" + Guid.NewGuid().ToString("N"));
+        LocalPlanesDB.SetStorageFolderForTests(tmp);
+        using (var site = new FauxSiteJson { Corps = Flotte("F-TSTC", 1) })
+        using (var b = new Banc(new Avion { Immat = "F-TSTC", Type = "Monomoteur", ControleAFaire = 1 }, "http://127.0.0.1:" + site.Port))
+        {
+            ((TextBox)typeof(FlightRecCtrl).GetField("tbCallsign", I).GetValue(b.Ctrl)).Text = "TST0001";
+            bool fenetreVue = false;
+            var minuteur = new System.Windows.Forms.Timer { Interval = 50 };
+            minuteur.Tick += (s, e) =>
+            {
+                foreach (Form f in Application.OpenForms)
+                    if (f is SaveFlightDialog d)
+                    {
+                        fenetreVue = true;
+                        minuteur.Stop();
+                        if (d.Mission != "Mission De Contrôle") { d.DialogResult = DialogResult.Cancel; return; }
+                        d.DialogResult = reponse;
+                        return;
+                    }
+            };
+            minuteur.Start();
+            var t = (Task<bool>)typeof(FlightRecCtrl).GetMethod("saveFlight", I).Invoke(b.Ctrl, null);
+            Attendre(() => t.IsCompleted, 10000);
+            minuteur.Stop(); minuteur.Dispose();
+            Application.DoEvents();
+            if (!fenetreVue) return (false, "fenêtre d'envoi jamais ouverte (" + b.Etat + ")");
+            var r = verifier(b);
+            return (r.Item1, r.Item2 + ", saveFlight=" + (t.IsCompleted ? t.Result.ToString() : "non terminé"));
+        }
+    }
+
     static Avion AppelControleEffectue(List<Avion> avions, string immat, string mission)
     {
         var m = typeof(Avion).GetMethod("ControleEffectue", BindingFlags.Public | BindingFlags.Static);
@@ -334,6 +372,16 @@ static class VolControleEnchaineTests
                 return (b.EstControle && !b.CbMission.Enabled && b.Avion.ControleAFaire == 1, b.Etat);
             }
         });
+        // n-o. Le vrai saveFlight() (branchement de ApresVolAccepte) : la fenêtre d'envoi est fermée
+        // par le test, OK = vol accepté par le site, Cancel = vol refusé par le site ou envoi annulé.
+        Cas("44n", "vrai envoi (saveFlight) d'un vol de contrôle accepté : flag levé, mission retirée", () =>
+            EnvoiReel(DialogResult.OK, b =>
+                (b.Avion.ControleAFaire == 0 && b.MissionChoisie == null && !b.EstControle && b.CbMission.Enabled
+                 && b.CbMission.Items.Count == Missions().Count, b.Etat)));
+        Cas("44o", "vrai envoi refusé par le site ou annulé : flag gardé, mission de contrôle gardée et bloquée", () =>
+            EnvoiReel(DialogResult.Cancel, b =>
+                (b.Avion.ControleAFaire == 1 && b.EstControle && !b.CbMission.Enabled, b.Etat)));
+
         Cas("44m", "flag changé pendant un vol pas encore envoyé : mission inchangée", () =>
         {
             using (var site = new FauxSiteJson { Corps = Flotte("F-TSTC", 0) })
