@@ -75,7 +75,7 @@ namespace FuelPlannerPlugin
                 ColumnCount = 3,
                 Dock = DockStyle.Top,
                 AutoSize = true,
-                Padding = new Padding(10, 6, 10, 6),
+                Padding = new Padding(10, 4, 10, 4),
                 BackColor = FuelTheme.Back,
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -165,7 +165,7 @@ namespace FuelPlannerPlugin
             AddRow(grid, "Margin", lbMargin);
 
             lbMessage.AutoSize = true; lbMessage.MaximumSize = new Size(440, 0); lbMessage.ForeColor = FuelTheme.Warning;
-            lbMessage.Margin = new Padding(3, 8, 3, 3);
+            lbMessage.Margin = new Padding(3, 4, 3, 3);
             // vide, le message ne prend pas de hauteur (page de l'onglet : environ 787 px utiles) ;
             // masqué seulement après avoir reçu sa cellule (plus bas), sinon il s'affiche n'importe où
             lbMessage.TextChanged += (s, e) => lbMessage.Visible = lbMessage.Text.Length > 0;
@@ -217,7 +217,7 @@ namespace FuelPlannerPlugin
             {
                 ColumnCount = 3,
                 AutoSize = true,
-                Margin = new Padding(6, 0, 3, 14),
+                Margin = new Padding(6, 0, 3, 10),
                 Padding = new Padding(0),
                 BackColor = FuelTheme.Back,
             };
@@ -289,11 +289,11 @@ namespace FuelPlannerPlugin
                 AutoSize = true,
                 ForeColor = FuelTheme.Section,
                 Font = new Font("Segoe UI", 8.25F, FontStyle.Bold),
-                Margin = new Padding(3, grid.Controls.Count == 0 ? 2 : 16, 3, 0),
+                Margin = new Padding(3, grid.Controls.Count == 0 ? 2 : 12, 3, 0),
             };
             grid.Controls.Add(lb);
             grid.SetColumnSpan(lb, 3);
-            var line = new Label { BackColor = FuelTheme.Line, Height = 1, Width = 440, AutoSize = false, Margin = new Padding(3, 2, 3, 8) };
+            var line = new Label { BackColor = FuelTheme.Line, Height = 1, Width = 440, AutoSize = false, Margin = new Padding(3, 2, 3, 6) };
             grid.Controls.Add(line);
             grid.SetColumnSpan(line, 3);
         }
@@ -642,7 +642,13 @@ namespace FuelPlannerPlugin
                     if (Visible) _ = RefreshIfUnknownAircraftAsync();
                     break;
                 case SimEventArg.EventType.SETDEPARTURE:
-                    tbDeparture.Text = (eventArg.value ?? "").Trim();
+                    // nouveau vol (JF, 18/12/2026) : un autre départ vide le dégagement, sinon l'ancien serait
+                    // recalculé depuis la nouvelle arrivée et compté sans rien dire. Le même départ renvoyé
+                    // (début de vol du Flight Recorder) garde le dégagement saisi.
+                    string departure = (eventArg.value ?? "").Trim();
+                    if (!departure.Equals(_state.Departure, StringComparison.OrdinalIgnoreCase))
+                        tbAlternate.Text = "";
+                    tbDeparture.Text = departure;
                     break;
                 case SimEventArg.EventType.SETDESTINATION:
                     tbArrival.Text = (eventArg.value ?? "").Trim();

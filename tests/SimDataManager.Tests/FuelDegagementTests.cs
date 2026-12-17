@@ -437,6 +437,48 @@ static class FuelDegagementTests
             Pump(50);
             Check(!lbAlternate.Visible && lbAlternateInfo.Text == "" && !lbMessage.Text.Contains("ZZZZ") && !lbMessage.Visible, "45m dégagement effacé : ligne et message retirés");
 
+            // hauteur (JF, 18/12/2026 : resserrer) : page de l'onglet de 792 px dans la fenêtre minimale de SimAddon
+            // (590 × 870). Pires cas mesurés le 17/12 : 810 et 802 px, bouton « Update data » à moitié coupé.
+            var grid = ctrl.Controls[0];
+            const int pageHeight = 792;
+            cbUnit.SelectedIndex = 2;
+            tbAlternate.Text = "LFOB";
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETAIRCRAFT, value = "" });
+            Pump(80);
+            Check(lbMessage.Visible && lbAlternate.Visible && grid.Height <= pageHeight,
+                  "45t litres + dégagement compté + message : contenu " + grid.Height + " px ≤ " + pageHeight);
+            tbAlternate.Text = "ZZZZ";
+            Pump(80);
+            Check(lbMessage.Visible && grid.Height <= pageHeight, "45t litres + dégagement inconnu : contenu " + grid.Height + " px ≤ " + pageHeight);
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETAIRCRAFT, value = "TST A320" });
+            cbUnit.SelectedIndex = 0;
+
+            // nouveau vol (JF, 18/12/2026) : un départ différent venu d'un autre onglet vide le dégagement,
+            // sinon l'ancien est recalculé depuis la nouvelle arrivée et compté sans rien dire
+            tbAlternate.Text = "LFOB";
+            Pump(50);
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETDEPARTURE, value = "LFBO" });
+            Pump(50);
+            Check(tbAlternate.Text == "LFOB" && ctrl.State.Alternate == "LFOB",
+                  "45s même départ renvoyé (début de vol du Flight Recorder) : dégagement gardé (« " + tbAlternate.Text + " »)");
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETDEPARTURE, value = " lfbo " });
+            Pump(50);
+            Check(tbAlternate.Text == "LFOB", "45s même départ en minuscules avec espaces : dégagement gardé");
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETDEPARTURE, value = "LFPG" });
+            ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETDESTINATION, value = "LFBO" });
+            Pump(50);
+            Check(tbAlternate.Text == "" && ctrl.State.Alternate == "" && !lbAlternate.Visible && lbAlternateInfo.Text == "",
+                  "45s nouveau départ : dégagement vidé, pas compté (« " + tbAlternate.Text + " », « " + lbAlternateInfo.Text + " »)");
+            Check(tbDeparture.Text == "LFPG" && tbArrival.Text == "LFBO", "45s nouveau départ : départ et arrivée pré-remplis");
+            tbAlternate.Text = "LFOB";
+            tbDeparture.Text = "LFML";
+            Pump(50);
+            Check(tbAlternate.Text == "LFOB", "45s départ tapé par le pilote : dégagement gardé");
+            tbDeparture.Text = "LFBO";
+            tbArrival.Text = "LFPG";
+            tbAlternate.Text = "";
+            Pump(50);
+
             // pas de calcul possible : tout à « - »
             ctrl.State.SetManualDistance(0);
             tbArrival.Text = "";
