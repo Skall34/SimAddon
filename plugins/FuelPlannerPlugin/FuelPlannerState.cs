@@ -15,12 +15,39 @@ namespace FuelPlannerPlugin
         public double Trip { get; init; }
         public double Reserve { get; init; }
         public double Total { get; init; }
+        /// <summary>Total exact arrondi au supérieur (référence du calcul). L'écran affiche TotalShown, la somme de l'addition.</summary>
         public int TotalCeil { get; init; }
         public double? Cost { get; init; }
         /// <summary>Carburant à bord, dans l'unité choisie (null si le simulateur ne donne rien).</summary>
         public double? OnBoard { get; init; }
-        /// <summary>À bord moins total à embarquer affiché (TotalCeil), dans l'unité choisie (négatif : il manque du carburant).</summary>
+        /// <summary>À bord moins total à embarquer affiché (TotalShown), dans l'unité choisie (négatif : il manque du carburant).</summary>
         public double? Margin { get; init; }
+        /// <summary>Carburant du dégagement, dans l'unité choisie (0 sans dégagement compté).</summary>
+        public double Alternate { get; init; }
+        /// <summary>Distance arrivée -> dégagement comptée (0 sans dégagement).</summary>
+        public double AlternateNm { get; init; }
+        // addition affichée sous le total (JF, 16/12/2026) : chaque ligne arrondie au supérieur,
+        // total = somme des lignes, pour que l'addition tombe juste (jamais sous le besoin réel)
+        public int TripShown { get; init; }
+        public int AlternateShown { get; init; }
+        public int ReserveShown { get; init; }
+        public int TotalShown { get; init; }
+        /// <summary>Conso par NM et par heure dans l'unité choisie (formules de l'addition).</summary>
+        public double ConsoPerNm { get; init; }
+        public double? ConsoPerH { get; init; }
+    }
+
+    /// <summary>Ce que l'onglet fait du dégagement saisi.</summary>
+    public enum AlternateStatus
+    {
+        /// <summary>Aucun dégagement saisi.</summary>
+        None,
+        /// <summary>Distance calculée depuis l'aéroport d'arrivée : comptée.</summary>
+        Computed,
+        /// <summary>Dégagement inconnu de la base d'aéroports : pas compté.</summary>
+        UnknownAlternate,
+        /// <summary>Arrivée vide ou inconnue (distance saisie à la main) : pas compté.</summary>
+        UnknownArrival,
     }
 
     /// <summary>
@@ -74,7 +101,53 @@ namespace FuelPlannerPlugin
         {
             Arrival = NormalizeIcao(icao);
             RecomputeDistance();
+            RecomputeAlternate();
         }
+
+        /// <summary>Aéroport de dégagement (facultatif), saisi par le pilote.</summary>
+        public string Alternate { get; private set; } = "";
+        /// <summary>Distance arrivée -> dégagement (0 si le dégagement n'est pas compté).</summary>
+        public double AlternateNm { get; private set; }
+        public AlternateStatus AlternateStatus { get; private set; } = AlternateStatus.None;
+
+        public void SetAlternate(string icao)
+        {
+            Alternate = NormalizeIcao(icao);
+            RecomputeAlternate();
+        }
+
+        /// <summary>
+        /// Distance arrivée -> dégagement, même formule que départ -> arrivée. Arrivée ou dégagement
+        /// inconnus : pas compté (le pilote le voit dans le message), jamais de distance inventée.
+        /// </summary>
+        private void RecomputeAlternate()
+        {
+            AlternateNm = 0;
+            if (Alternate.Length == 0) { AlternateStatus = AlternateStatus.None; return; }
+            var arr = Lookup(Arrival);
+            if (!arr.HasValue) { AlternateStatus = AlternateStatus.UnknownArrival; return; }
+            var alt = Lookup(Alternate);
+            if (!alt.HasValue) { AlternateStatus = AlternateStatus.UnknownAlternate; return; }
+            AlternateNm = FuelCalc.HaversineNm(arr.Value.Lat, arr.Value.Lon, alt.Value.Lat, alt.Value.Lon);
+            AlternateStatus = AlternateStatus.Computed;
+        }
+
+        /// <summary>Phrase pour le pilote quand le dégagement saisi n'est pas compté (vide sinon).</summary>
+        private string AlternateMessage()
+        {
+            switch (AlternateStatus)
+            {
+                case AlternateStatus.UnknownAlternate:
+                    return "Alternate " + Alternate + " unknown: not counted.";
+                case AlternateStatus.UnknownArrival:
+                    return "Alternate not counted: enter a known arrival airport.";
+                default:
+                    return "";
+            }
+        }
+
+        /// <summary>Arrondi au supérieur d'une ligne de l'addition (bruit de calcul ignoré : 1435,0000000001 -> 1435).</summary>
+        private static int CeilShown(double v) => v <= 0 ? 0 : (int)Math.Ceiling(v - 1e-9);
 
         /// <summary>Distance saisie par le pilote (la destination est souvent inconnue de SimAddon).</summary>
         public void SetManualDistance(double nm)
@@ -163,7 +236,7 @@ namespace FuelPlannerPlugin
             FuelResult kg;
             try
             {
-                kg = FuelCalc.FuelNeeded(DistanceNm, choice.KgPerNm, choice.KgPerH, ReserveMin);
+                kg = FuelCalc.FuelNeeded(DistanceNm, choice.KgPerNm, choice.KgPerH, ReserveMin, AlternateNm);
             }
             catch (ArgumentException ex)
             {
@@ -181,12 +254,20 @@ namespace FuelPlannerPlugin
             }
             if (kg.ConsoKgPerH == null)
                 message = (message.Length > 0 ? message + " " : "") + "Reserve not computed (no hourly consumption).";
+            string altMessage = AlternateMessage();
+            if (altMessage.Length > 0)
+                message = (message.Length > 0 ? message + " " : "") + altMessage;
 
             double Conv(double v) => FuelUnits.ConvertFromKg(v, Unit, Density);
             double? onBoard = fuelOnBoardKg.HasValue && double.IsFinite(fuelOnBoardKg.Value) && fuelOnBoardKg.Value >= 0
                 ? Conv(fuelOnBoardKg.Value) : null;
             double total = Conv(kg.TotalKg);
             int totalCeil = (int)Math.Ceiling(total);
+            // addition affichée : lignes arrondies au supérieur sur les valeurs exactes, total = leur somme
+            int tripShown = CeilShown(Conv(kg.TripKgExact));
+            int alternateShown = CeilShown(Conv(kg.AlternateKgExact));
+            int reserveShown = CeilShown(Conv(kg.ReserveKgExact));
+            int totalShown = tripShown + alternateShown + reserveShown;
             return new PlanDisplay
             {
                 Ok = true,
@@ -196,13 +277,21 @@ namespace FuelPlannerPlugin
                 Unit = Unit,
                 Density = Density,
                 Trip = FuelCalc.PyRound(Conv(kg.TripKg), 2),
+                Alternate = FuelCalc.PyRound(Conv(kg.AlternateKg), 2),
+                AlternateNm = AlternateNm,
+                TripShown = tripShown,
+                AlternateShown = alternateShown,
+                ReserveShown = reserveShown,
+                TotalShown = totalShown,
+                ConsoPerNm = Conv(kg.ConsoKgPerNm),
+                ConsoPerH = kg.ConsoKgPerH.HasValue ? Conv(kg.ConsoKgPerH.Value) : null,
                 Reserve = FuelCalc.PyRound(Conv(kg.ReserveKg), 2),
                 Total = FuelCalc.PyRound(total, 2),
                 TotalCeil = totalCeil,
                 Cost = FuelCalc.EstimatedCost(kg, stats.PrixKg),
                 OnBoard = onBoard.HasValue ? FuelCalc.PyRound(onBoard.Value, 1) : null,
-                // marge par rapport au total affiché (arrondi au supérieur) : l'écran reste cohérent
-                Margin = onBoard.HasValue ? FuelCalc.PyRound(onBoard.Value - totalCeil, 1) : null,
+                // marge par rapport au total affiché (somme des lignes de l'addition) : l'écran reste cohérent
+                Margin = onBoard.HasValue ? FuelCalc.PyRound(onBoard.Value - totalShown, 1) : null,
             };
         }
     }

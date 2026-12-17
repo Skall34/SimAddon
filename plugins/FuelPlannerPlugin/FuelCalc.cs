@@ -17,6 +17,14 @@ namespace FuelPlannerPlugin
         public double ReserveKg { get; init; }
         public double TotalKg { get; init; }
         public int TotalKgCeil { get; init; }
+        /// <summary>Distance arrivée -> dégagement (0 sans dégagement).</summary>
+        public double AlternateNm { get; init; }
+        /// <summary>Carburant du trajet arrivée -> dégagement, même conso par NM que le vol.</summary>
+        public double AlternateKg { get; init; }
+        // valeurs non arrondies : l'écran arrondit chaque ligne au supérieur (jamais sous le besoin réel)
+        public double TripKgExact { get; init; }
+        public double AlternateKgExact { get; init; }
+        public double ReserveKgExact { get; init; }
     }
 
     /// <summary>
@@ -88,11 +96,12 @@ namespace FuelPlannerPlugin
         private static bool IsNumber(double? x) => x.HasValue && double.IsFinite(x.Value);
 
         /// <summary>
-        /// Trajet (distance x conso/NM) + réserve (minutes x conso/h), en kg.
+        /// Trajet (distance x conso/NM) + dégagement (distance arrivée -> dégagement x conso/NM)
+        /// + réserve (minutes x conso/h), en kg. La réserve s'ajoute toujours, dégagement ou non.
         /// Lève ArgumentException si la distance, la réserve ou la conso est invalide.
         /// </summary>
         public static FuelResult FuelNeeded(double distanceNm, double? consoKgPerNm, double? consoKgPerH = null,
-                                            double reserveMin = DefaultReserveMin)
+                                            double reserveMin = DefaultReserveMin, double alternateNm = 0)
         {
             if (!double.IsFinite(distanceNm) || distanceNm <= 0)
                 throw new ArgumentException("Distance must be a positive number of NM.");
@@ -100,11 +109,14 @@ namespace FuelPlannerPlugin
                 throw new ArgumentException("Reserve must be a positive number of minutes (or zero).");
             if (!IsNumber(consoKgPerNm) || consoKgPerNm.Value <= 0)
                 throw new ArgumentException("Unknown fuel consumption for this aircraft type.");
+            if (!double.IsFinite(alternateNm) || alternateNm < 0)
+                throw new ArgumentException("Alternate distance must be a positive number of NM (or zero).");
 
             double trip = distanceNm * consoKgPerNm.Value;
+            double alternate = alternateNm * consoKgPerNm.Value;
             bool hourly = IsNumber(consoKgPerH) && consoKgPerH.Value > 0;
             double reserve = hourly ? (reserveMin / 60.0) * consoKgPerH.Value : 0.0;
-            double total = trip + reserve;
+            double total = trip + alternate + reserve;
             return new FuelResult
             {
                 DistanceNm = PyRound(distanceNm, 1),
@@ -115,6 +127,11 @@ namespace FuelPlannerPlugin
                 ReserveKg = PyRound(reserve, 1),
                 TotalKg = PyRound(total, 1),
                 TotalKgCeil = (int)Math.Ceiling(total),
+                AlternateNm = PyRound(alternateNm, 1),
+                AlternateKg = PyRound(alternate, 1),
+                TripKgExact = trip,
+                AlternateKgExact = alternate,
+                ReserveKgExact = reserve,
             };
         }
 

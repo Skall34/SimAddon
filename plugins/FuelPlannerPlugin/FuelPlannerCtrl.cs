@@ -27,14 +27,23 @@ namespace FuelPlannerPlugin
         private readonly ComboBox cbAircraft = new ComboBox();
         private readonly TextBox tbDeparture = new TextBox();
         private readonly TextBox tbArrival = new TextBox();
+        private readonly TextBox tbAlternate = new TextBox();
+        private readonly Label lbAlternateInfo = new Label();
         private readonly NumericUpDown nudDistance = new NumericUpDown();
         private readonly Label lbDistanceSource = new Label();
         private readonly NumericUpDown nudReserve = new NumericUpDown();
         private readonly ComboBox cbUnit = new ComboBox();
         private readonly NumericUpDown nudDensity = new NumericUpDown();
         private readonly Button btnResetDensity = new Button();
+        // addition sous le total (option C aérée, JF 16/12/2026) : libellé, valeur, formule
         private readonly Label lbTrip = new Label();
+        private readonly Label lbTripFormula = new Label();
+        private readonly Label lbAlternateCaption = new Label();
+        private readonly Label lbAlternate = new Label();
+        private readonly Label lbAlternateFormula = new Label();
         private readonly Label lbReserve = new Label();
+        private readonly Label lbReserveFormula = new Label();
+        private readonly Label lbSum = new Label();
         private readonly Label lbTotal = new Label();
         private readonly Label lbCost = new Label();
         private readonly Label lbReference = new Label();
@@ -85,6 +94,10 @@ namespace FuelPlannerPlugin
             tbArrival.Width = 60; tbArrival.CharacterCasing = CharacterCasing.Upper; tbArrival.MaxLength = 8;
             tbDeparture.TextChanged += (s, e) => OnInputChanged(() => _state.SetDeparture(tbDeparture.Text));
             tbArrival.TextChanged += (s, e) => OnInputChanged(() => _state.SetArrival(tbArrival.Text));
+            // dégagement facultatif (JF, 09/12/2026) : compté depuis l'aéroport d'arrivée
+            tbAlternate.Width = 60; tbAlternate.CharacterCasing = CharacterCasing.Upper; tbAlternate.MaxLength = 8;
+            tbAlternate.TextChanged += (s, e) => OnInputChanged(() => _state.SetAlternate(tbAlternate.Text));
+            lbAlternateInfo.AutoSize = true; lbAlternateInfo.ForeColor = FuelTheme.Muted;
 
             nudDistance.Maximum = 20000; nudDistance.DecimalPlaces = 0; nudDistance.Width = 80;
             nudDistance.ValueChanged += (s, e) => OnInputChanged(() => _state.SetManualDistance((double)nudDistance.Value));
@@ -107,7 +120,7 @@ namespace FuelPlannerPlugin
             btnResetDensity.AutoSize = true;
             btnResetDensity.Click += (s, e) => OnInputChanged(() => _state.ResetDensity(_cache?.Stats));
 
-            foreach (Control c in new Control[] { cbAircraft, tbDeparture, tbArrival, nudDistance, nudReserve, cbUnit, nudDensity })
+            foreach (Control c in new Control[] { cbAircraft, tbDeparture, tbArrival, tbAlternate, nudDistance, nudReserve, cbUnit, nudDensity })
                 FuelTheme.Input(c);
             FuelTheme.Flat(btnResetDensity);
 
@@ -120,6 +133,7 @@ namespace FuelPlannerPlugin
             AddSection(grid, "FLIGHT");
             AddRow(grid, "Aircraft type", cbAircraft);
             AddRow(grid, "Departure", route);
+            AddRow(grid, "Alternate", tbAlternate, lbAlternateInfo);
             AddRow(grid, "Distance (NM)", nudDistance, lbDistanceSource);
             AddRow(grid, "Reserve (min)", nudReserve);
 
@@ -130,11 +144,12 @@ namespace FuelPlannerPlugin
             lbTotal.Margin = new Padding(3, 0, 3, 4);
             grid.Controls.Add(lbTotal);
             grid.SetColumnSpan(lbTotal, 3);
+            var addition = BuildAddition();
+            grid.Controls.Add(addition);
+            grid.SetColumnSpan(addition, 3);
             // unité d'affichage sous le total (JF, 03/12), la densité avec elle (litres et gallons seulement)
             AddRow(grid, "Unit", cbUnit);
             lbDensityCaption = AddRow(grid, "Density (kg/L)", nudDensity, btnResetDensity);
-            AddRow(grid, "Trip", lbTrip);
-            AddRow(grid, "Reserve", lbReserve);
             AddRow(grid, "Estimated cost", lbCost);
             var lbReferenceCaption = AddRow(grid, "Based on", lbReference);
             // phrase longue : sur les deux colonnes de droite (sans élargir celle des champs), retour à la ligne au besoin
@@ -151,13 +166,16 @@ namespace FuelPlannerPlugin
 
             lbMessage.AutoSize = true; lbMessage.MaximumSize = new Size(440, 0); lbMessage.ForeColor = FuelTheme.Warning;
             lbMessage.Margin = new Padding(3, 8, 3, 3);
+            // vide, le message ne prend pas de hauteur (page de l'onglet : environ 787 px utiles)
+            lbMessage.Visible = false;
+            lbMessage.TextChanged += (s, e) => lbMessage.Visible = lbMessage.Text.Length > 0;
             grid.Controls.Add(lbMessage);
             grid.SetColumnSpan(lbMessage, 3);
 
             AddSection(grid, "DATA");
             // la méthode en une phrase (JF, 03/12) ; même calcul que skywings-fuel-planner et api_fuel_stats.php
-            lbMethod.Text = "Method: trip = distance x average burn per NM, reserve = average burn per hour x reserve time. "
-                          + "Averages from Skywings flights, outliers excluded.";
+            lbMethod.Text = "Method: trip = distance × average burn per NM, alternate = distance from arrival to alternate × the same burn, "
+                          + "reserve = average burn per hour × reserve time. Averages from Skywings flights, outliers excluded.";
             lbMethod.AutoSize = true; lbMethod.MaximumSize = new Size(440, 0); lbMethod.ForeColor = FuelTheme.Muted;
             lbMethod.Margin = new Padding(3, 0, 3, 6);
             grid.Controls.Add(lbMethod);
@@ -175,6 +193,10 @@ namespace FuelPlannerPlugin
 
             Controls.Add(grid);
             ResumeLayout(true);
+            // chaque contrôle garde sa cellule : sinon une ligne masquée puis réaffichée (densité)
+            // se range dans le désordre (« Default » à gauche, libellé à droite, vu le 17/12/2026)
+            foreach (Control c in grid.Controls)
+                grid.SetCellPosition(c, grid.GetPositionFromControl(c));
             ShowResult(_state.Compute(null));
             lbDataStatus.Text = "Fuel data not loaded yet.";
             SyncComputedFields();
@@ -182,11 +204,61 @@ namespace FuelPlannerPlugin
 
         private Label lbDensityCaption;
 
+        /// <summary>
+        /// Addition posée sous le total : Trip, + Alternate (masquée sans dégagement), + Reserve,
+        /// un trait, puis = Total. Petite police, valeurs alignées à droite, formule à côté.
+        /// </summary>
+        private TableLayoutPanel BuildAddition()
+        {
+            var small = new Font("Segoe UI", 8.25F);
+            var t = new TableLayoutPanel
+            {
+                ColumnCount = 3,
+                AutoSize = true,
+                Margin = new Padding(6, 0, 3, 14),
+                Padding = new Padding(0),
+                BackColor = FuelTheme.Back,
+            };
+            for (int i = 0; i < 3; i++) t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            int row = 0;
+
+            // cellule imposée : sans elle, la ligne Alternate masquée puis réaffichée se range dans le désordre
+            void Line(Label caption, Label value, Label formula)
+            {
+                foreach (var l in new[] { caption, value, formula })
+                {
+                    l.AutoSize = true;
+                    l.Font = small;
+                    l.ForeColor = FuelTheme.Muted;
+                    l.Margin = new Padding(0, 2, 8, 2);
+                    l.Anchor = AnchorStyles.Left;
+                }
+                value.ForeColor = FuelTheme.Text;
+                value.Anchor = AnchorStyles.Right;
+                t.Controls.Add(caption, 0, row);
+                t.Controls.Add(value, 1, row);
+                t.Controls.Add(formula, 2, row);
+                row++;
+            }
+
+            Line(new Label { Text = "Trip" }, lbTrip, lbTripFormula);
+            lbAlternateCaption.Text = "+ Alternate";
+            Line(lbAlternateCaption, lbAlternate, lbAlternateFormula);
+            Line(new Label { Text = "+ Reserve" }, lbReserve, lbReserveFormula);
+            var rule = new Label { AutoSize = false, Height = 1, BackColor = FuelTheme.Line, Margin = new Padding(0, 3, 0, 1), Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            t.Controls.Add(rule, 0, row++);
+            t.SetColumnSpan(rule, 3);
+            Line(new Label { Text = "= Total" }, lbSum, new Label());
+            return t;
+        }
+
         /// <summary>Ajoute une ligne libellé / champ / complément ; renvoie le libellé.</summary>
         private static Label AddRow(TableLayoutPanel grid, string caption, Control input, Control extra = null)
         {
             var lb = new Label { Text = caption, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 5, 14, 3), ForeColor = FuelTheme.Muted };
             input.Anchor = AnchorStyles.Left;
+            // lignes aérées (option C, JF 16/12/2026) : 6 px au-dessus et au-dessous du champ
+            input.Margin = input is FlowLayoutPanel ? new Padding(0, 3, 0, 3) : new Padding(3, 6, 3, 6);
             grid.Controls.Add(lb);
             grid.Controls.Add(input);
             if (extra != null)
@@ -215,11 +287,11 @@ namespace FuelPlannerPlugin
                 AutoSize = true,
                 ForeColor = FuelTheme.Section,
                 Font = new Font("Segoe UI", 8.25F, FontStyle.Bold),
-                Margin = new Padding(3, grid.Controls.Count == 0 ? 2 : 12, 3, 0),
+                Margin = new Padding(3, grid.Controls.Count == 0 ? 2 : 16, 3, 0),
             };
             grid.Controls.Add(lb);
             grid.SetColumnSpan(lb, 3);
-            var line = new Label { BackColor = FuelTheme.Line, Height = 1, Width = 440, AutoSize = false, Margin = new Padding(3, 2, 3, 6) };
+            var line = new Label { BackColor = FuelTheme.Line, Height = 1, Width = 440, AutoSize = false, Margin = new Padding(3, 2, 3, 8) };
             grid.Controls.Add(line);
             grid.SetColumnSpan(line, 3);
         }
@@ -267,6 +339,7 @@ namespace FuelPlannerPlugin
                 decimal dist = (decimal)Math.Round(Math.Min(_state.DistanceNm, (double)nudDistance.Maximum));
                 if (nudDistance.Value != dist) nudDistance.Value = dist;
                 lbDistanceSource.Text = _state.DistanceIsComputed ? "computed" : "";
+                lbAlternateInfo.Text = AlternateInfoText(_state);
                 decimal dens = Math.Min(nudDensity.Maximum, Math.Max(nudDensity.Minimum, (decimal)Math.Round(_state.Density, 2)));
                 if (nudDensity.Value != dens) nudDensity.Value = dens;
                 bool needsDensity = FuelUnits.NeedsDensity(_state.Unit);
@@ -306,13 +379,25 @@ namespace FuelPlannerPlugin
             lbMessage.Text = r.Message;
             if (!r.Ok)
             {
-                lbTrip.Text = lbReserve.Text = lbTotal.Text = lbCost.Text = lbReference.Text = lbOnBoard.Text = lbMargin.Text = "-";
+                lbTrip.Text = lbReserve.Text = lbSum.Text = lbTotal.Text = lbCost.Text = lbReference.Text = lbOnBoard.Text = lbMargin.Text = "-";
+                lbTripFormula.Text = lbAlternateFormula.Text = lbReserveFormula.Text = "";
+                lbAlternateCaption.Visible = lbAlternate.Visible = lbAlternateFormula.Visible = false;
                 return;
             }
-            string sfx = " " + FuelUnits.Suffix(r.Unit);
-            lbTrip.Text = Fmt(r.Trip) + sfx;
-            lbReserve.Text = Fmt(r.Reserve) + sfx + " (" + Fmt(r.Kg.ReserveMin, "0") + " min)";
-            lbTotal.Text = r.TotalCeil.ToString(CultureInfo.InvariantCulture) + sfx;
+            string unit = FuelUnits.Suffix(r.Unit);
+            string sfx = " " + unit;
+            string perNm = " NM × " + Fmt(r.ConsoPerNm, "0.00") + " " + unit + "/NM";
+            lbTrip.Text = Int(r.TripShown) + sfx;
+            lbTripFormula.Text = Fmt(r.Kg.DistanceNm, "0") + perNm;
+            bool withAlternate = _state.AlternateStatus == AlternateStatus.Computed;
+            lbAlternateCaption.Visible = lbAlternate.Visible = lbAlternateFormula.Visible = withAlternate;
+            lbAlternate.Text = Int(r.AlternateShown) + sfx;
+            lbAlternateFormula.Text = withAlternate ? Fmt(r.AlternateNm, "0") + perNm : "";
+            lbReserve.Text = Int(r.ReserveShown) + sfx;
+            lbReserveFormula.Text = r.ConsoPerH.HasValue
+                ? Fmt(r.Kg.ReserveMin, "0") + " min × " + Fmt(r.ConsoPerH.Value, "0") + " " + unit + "/h"
+                : "no hourly burn";
+            lbSum.Text = lbTotal.Text = Int(r.TotalShown) + sfx;
             lbCost.Text = r.Cost.HasValue ? Fmt(r.Cost.Value) : "-";
             lbReference.Text = ReferenceText(r.Choice);
             lbOnBoard.Text = r.OnBoard.HasValue ? Fmt(r.OnBoard.Value, "0.0") + sfx : "-";
@@ -329,6 +414,18 @@ namespace FuelPlannerPlugin
         }
 
         private static string Fmt(double v, string format = "0.##") => v.ToString(format, CultureInfo.InvariantCulture);
+        private static string Int(int v) => v.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>À droite du champ Alternate : distance depuis l'arrivée, ou « not counted » (le message dit pourquoi).</summary>
+        internal static string AlternateInfoText(FuelPlannerState st)
+        {
+            switch (st.AlternateStatus)
+            {
+                case AlternateStatus.Computed: return Fmt(st.AlternateNm, "0") + " NM from " + st.Arrival;
+                case AlternateStatus.None: return "";
+                default: return "not counted";
+            }
+        }
 
         private (double Lat, double Lon)? LookupAirport(string icao)
         {

@@ -129,14 +129,14 @@ static class FuelInterfaceTests
 
             // 27a. ordre de tabulation inchangé (départ et arrivée sont maintenant dans un sous-panneau)
             var order = new List<string>();
-            var names = new[] { "cbAircraft", "tbDeparture", "tbArrival", "nudDistance", "nudReserve", "cbUnit", "nudDensity", "btnResetDensity", "btnUpdate" };
+            var names = new[] { "cbAircraft", "tbDeparture", "tbArrival", "tbAlternate", "nudDistance", "nudReserve", "cbUnit", "nudDensity", "btnResetDensity", "btnUpdate" };
             var byRef = new Dictionary<Control, string>();
             foreach (var n in names) byRef[Field<Control>(ctrl, n)] = n;
             Control cur = ctrl;
             int guard = 0;
             while ((cur = ctrl.GetNextControl(cur, true)) != null && guard++ < 500)
                 if (byRef.TryGetValue(cur, out var nm) && !order.Contains(nm)) order.Add(nm);
-            Check(string.Join(",", order) == string.Join(",", names), "27a ordre de tabulation : avion, départ, arrivée, distance, réserve, unité, densité, Default, Update (" + string.Join(",", order) + ")");
+            Check(string.Join(",", order) == string.Join(",", names), "27a ordre de tabulation : avion, départ, arrivée, dégagement, distance, réserve, unité, densité, Default, Update (" + string.Join(",", order) + ")");
 
             // 27a2. (JF, 03/12) l'unité est sous le gros total orange, dans FUEL TO LOAD, pas dans FLIGHT ;
             // la densité la suit (elle n'a de sens que pour l'unité choisie)
@@ -144,8 +144,9 @@ static class FuelInterfaceTests
             int yOf(Control c) => c.Parent.PointToScreen(c.Location).Y;
             var lbTrip = Field<Label>(ctrl, "lbTrip");
             var nudReserve = Field<NumericUpDown>(ctrl, "nudReserve");
-            Check(yOf(nudReserve) < yOf(lbTotal) && yOf(lbTotal) < yOf(cbUnit) && yOf(cbUnit) < yOf(nudDensity) && yOf(nudDensity) < yOf(lbTrip),
-                  "27a2 placement : réserve < total < unité < densité < Trip (" + yOf(nudReserve) + ", " + yOf(lbTotal) + ", " + yOf(cbUnit) + ", " + yOf(nudDensity) + ", " + yOf(lbTrip) + ")");
+            // 17/12/2026 (option C) : l'addition Trip / Alternate / Reserve / Total est juste sous le gros total, avant l'unité
+            Check(yOf(nudReserve) < yOf(lbTotal) && yOf(lbTotal) < yOf(lbTrip) && yOf(lbTrip) < yOf(cbUnit) && yOf(cbUnit) < yOf(nudDensity),
+                  "27a2 placement : réserve < total < Trip < unité < densité (" + yOf(nudReserve) + ", " + yOf(lbTotal) + ", " + yOf(lbTrip) + ", " + yOf(cbUnit) + ", " + yOf(nudDensity) + ")");
             cbUnit.SelectedIndex = 0; Pump27(50);
 
             // 27b. copie de la veille, site lent : copie affichée tout de suite, calcul possible, Update grisé
@@ -211,8 +212,8 @@ static class FuelInterfaceTests
             var lbDensityCaption = Field<Label>(ctrl, "lbDensityCaption");
             int yOfD(Control c) => c.Parent.PointToScreen(c.Location).Y;
             Check(lbDensityCaption.Visible && Math.Abs(yOfD(lbDensityCaption) - yOfD(nudDensity)) < nudDensity.Height
-                  && yOfD(cbUnit) < yOfD(nudDensity) && yOfD(lbTotal) < yOfD(cbUnit) && yOfD(nudDensity) < yOfD(Field<Label>(ctrl, "lbTrip")),
-                  "27d2 onglet affiché, litres : total < unité < densité (libellé sur la même ligne) < Trip (" + yOfD(lbTotal) + ", " + yOfD(cbUnit) + ", " + yOfD(nudDensity) + ", libellé " + yOfD(lbDensityCaption) + ")");
+                  && yOfD(cbUnit) < yOfD(nudDensity) && yOfD(lbTotal) < yOfD(Field<Label>(ctrl, "lbTrip")) && yOfD(Field<Label>(ctrl, "lbTrip")) < yOfD(cbUnit),
+                  "27d2 onglet affiché, litres : total < Trip < unité < densité (libellé sur la même ligne) (" + yOfD(lbTotal) + ", " + yOfD(cbUnit) + ", " + yOfD(nudDensity) + ", libellé " + yOfD(lbDensityCaption) + ")");
             nudDensity.Value = 0.75M;
             Pump27(50);
             string totalL075 = lbTotal.Text;
@@ -395,7 +396,7 @@ static class FuelInterfaceTests
                 double k = Contrast(c.ForeColor, c.BackColor);
                 if (k < 4.5) { bad++; if (worst.Length < 200) worst += " '" + c.Text + "' " + k.ToString("0.0") + ";"; }
             }
-            foreach (var n in new[] { "tbDeparture", "tbArrival", "nudDistance", "nudReserve", "nudDensity", "cbUnit", "cbAircraft" })
+            foreach (var n in new[] { "tbDeparture", "tbArrival", "tbAlternate", "nudDistance", "nudReserve", "nudDensity", "cbUnit", "cbAircraft" })
             {
                 var c = Field<Control>(ctrl, n);
                 labels++;
