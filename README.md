@@ -66,7 +66,8 @@ The Comm plugin centralizes radio and frequency management:
 ## Fuel
 The Fuel plugin estimates the fuel to load, from the average consumption of the flights recorded on the SkyWings site for the selected aircraft type:
 - Aircraft type and departure are pre-filled by the Flight Recorder; departure and arrival also come from a flight plan loaded in the Flight Plan tab. The distance is computed when both airports are known, otherwise it can be typed in.
-- Trip fuel + reserve (minutes, 30 by default), estimated cost, and, when the simulator is connected, fuel on board and margin.
+- Optional alternate airport: the fuel from the arrival to the alternate (same burn per NM) is added; the reserve (minutes, 30 by default) is always added on top. An unknown alternate, or an unknown arrival, is "not counted" and a message says so.
+- Under the total, the sum is shown line by line (Trip, + Alternate, + Reserve, = Total) with each formula, in the selected unit; each line is rounded up and the total is their sum. Estimated cost and, when the simulator is connected, fuel on board and margin.
 - Results in kg, lbs, liters, US gallons or imperial gallons (density per aircraft category, editable; shown only for liters and gallons).
 - No OK button: the result is updated as soon as a field changes.
 - Data is read from the site when the tab is opened, at most once a day (an aircraft type missing from the local data triggers one extra refresh; the "Update data" button forces one, at most once a minute). Local copy in %AppData%\SimAddon\fuel_stats.json, kept if the site is unreachable. Nothing is sent to the site and nothing is written to the simulator.

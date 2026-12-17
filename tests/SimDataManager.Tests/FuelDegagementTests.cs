@@ -249,6 +249,14 @@ static class FuelDegagementTests
         return (T)f.GetValue(o);
     }
 
+    static double ContrastOf(Color a, Color b)
+    {
+        static double Ch(int v) { double c = v / 255.0; return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+        double La = 0.2126 * Ch(a.R) + 0.7152 * Ch(a.G) + 0.0722 * Ch(a.B);
+        double Lb = 0.2126 * Ch(b.R) + 0.7152 * Ch(b.G) + 0.0722 * Ch(b.B);
+        return (Math.Max(La, Lb) + 0.05) / (Math.Min(La, Lb) + 0.05);
+    }
+
     static IEnumerable<Control> All(Control root)
     {
         foreach (Control c in root.Controls)
@@ -347,6 +355,37 @@ static class FuelDegagementTests
             Check(!lbMessage.Visible && lbMessage.Text == "", "45p message vide : masqué, ne prend pas de hauteur");
             Check(lbMethod.Text.Contains("alternate", StringComparison.OrdinalIgnoreCase) && !lbMethod.Text.Contains(" x ") && lbMethod.Text.Contains(" × "), "45k phrase Method : le dégagement est expliqué (« " + lbMethod.Text + " »)");
 
+            // invite « optional » en grisé dans le champ vide (JF, 17/12/2026). Le gris système de PlaceholderText
+            // (109,109,109) est illisible sur le fond des champs (contraste 1,3) : invite dessinée par l'onglet.
+            var hintProp = tbAlternate.GetType().GetProperty("Hint");
+            var hintColorProp = tbAlternate.GetType().GetProperty("HintColor");
+            Check(hintProp != null && (string)hintProp.GetValue(tbAlternate) == "optional" && string.IsNullOrEmpty(tbAlternate.PlaceholderText),
+                  "45q champ Alternate : invite « optional » propre à l'onglet, pas le PlaceholderText système");
+            if (hintColorProp != null)
+            {
+                var hc = (Color)hintColorProp.GetValue(tbAlternate);
+                double k = ContrastOf(hc, tbAlternate.BackColor);
+                Check(k >= 4.5 && hc.ToArgb() != tbAlternate.ForeColor.ToArgb(), "45q invite lisible (contraste " + k.ToString("0.00") + ") et différente du texte saisi");
+                var paint = tbAlternate.GetType().GetMethod("PaintHint", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                int Pixels()
+                {
+                    using var bmp = new Bitmap(tbAlternate.Width, tbAlternate.Height);
+                    using (var g = Graphics.FromImage(bmp)) { g.Clear(tbAlternate.BackColor); paint.Invoke(tbAlternate, new object[] { g }); }
+                    int n = 0;
+                    for (int x = 0; x < bmp.Width; x++) for (int y = 0; y < bmp.Height; y++)
+                    { var c = bmp.GetPixel(x, y); if (Math.Abs(c.R - hc.R) < 40 && Math.Abs(c.G - hc.G) < 40 && Math.Abs(c.B - hc.B) < 40) n++; }
+                    return n;
+                }
+                string garde = tbAlternate.Text;
+                tbAlternate.Text = ""; Pump(30);
+                int vide = Pixels();
+                tbAlternate.Text = "LFOB"; Pump(30);
+                int plein = Pixels();
+                tbAlternate.Text = garde; Pump(30);
+                Check(vide > 20 && plein == 0, "45q invite dessinée champ vide (" + vide + " pixels), absente dès qu'un aéroport est saisi (" + plein + ")");
+            }
+            else Check(false, "45q couleur de l'invite exposée (HintColor)");
+
             // tab : arrivée puis dégagement puis distance
             Control next = ctrl.GetNextControl(tbArrival, true);
             while (next != null && !(next is TextBox || next is NumericUpDown || next is ComboBox)) next = ctrl.GetNextControl(next, true);
@@ -383,6 +422,17 @@ static class FuelDegagementTests
             Pump(50);
             Check(!lbAlternate.Visible && lbAlternateInfo.Text == "not counted" && lbMessage.Text.Contains("ZZZZ") && lbMessage.Visible && lbSum.Text == lbTotal.Text,
                   "45m dégagement inconnu : « not counted », message (« " + lbAlternateInfo.Text + " », « " + lbMessage.Text + " »)");
+            // relecture critique du 17/12 : le message masqué au départ avait perdu sa cellule et s'affichait
+            // sous « Unit » (kg) ou sous « Update data » (litres). Sa place : entre Margin et DATA.
+            var lbMargin = Field<Label>(ctrl, "lbMargin");
+            Check(yOf(lbMargin) < yOf(lbMessage) && yOf(lbMessage) < yOf(lbMethod) && xOf(lbMessage) <= xOf(lbMargin) + 3,
+                  "45r kg : message entre Margin et DATA (Margin " + yOf(lbMargin) + ", message " + yOf(lbMessage) + ", Method " + yOf(lbMethod) + ")");
+            cbUnit.SelectedIndex = 2;
+            Pump(50);
+            Check(lbMessage.Visible && yOf(lbMargin) < yOf(lbMessage) && yOf(lbMessage) < yOf(lbMethod),
+                  "45r litres : message entre Margin et DATA (Margin " + yOf(lbMargin) + ", message " + yOf(lbMessage) + ", Method " + yOf(lbMethod) + ")");
+            cbUnit.SelectedIndex = 0;
+            Pump(50);
             tbAlternate.Text = "";
             Pump(50);
             Check(!lbAlternate.Visible && lbAlternateInfo.Text == "" && !lbMessage.Text.Contains("ZZZZ") && !lbMessage.Visible, "45m dégagement effacé : ligne et message retirés");

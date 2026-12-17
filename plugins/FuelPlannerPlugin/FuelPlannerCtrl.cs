@@ -27,7 +27,7 @@ namespace FuelPlannerPlugin
         private readonly ComboBox cbAircraft = new ComboBox();
         private readonly TextBox tbDeparture = new TextBox();
         private readonly TextBox tbArrival = new TextBox();
-        private readonly TextBox tbAlternate = new TextBox();
+        private readonly HintTextBox tbAlternate = new HintTextBox { Hint = "optional" };
         private readonly Label lbAlternateInfo = new Label();
         private readonly NumericUpDown nudDistance = new NumericUpDown();
         private readonly Label lbDistanceSource = new Label();
@@ -166,14 +166,15 @@ namespace FuelPlannerPlugin
 
             lbMessage.AutoSize = true; lbMessage.MaximumSize = new Size(440, 0); lbMessage.ForeColor = FuelTheme.Warning;
             lbMessage.Margin = new Padding(3, 8, 3, 3);
-            // vide, le message ne prend pas de hauteur (page de l'onglet : environ 787 px utiles)
-            lbMessage.Visible = false;
+            // vide, le message ne prend pas de hauteur (page de l'onglet : environ 787 px utiles) ;
+            // masqué seulement après avoir reçu sa cellule (plus bas), sinon il s'affiche n'importe où
             lbMessage.TextChanged += (s, e) => lbMessage.Visible = lbMessage.Text.Length > 0;
             grid.Controls.Add(lbMessage);
             grid.SetColumnSpan(lbMessage, 3);
 
             AddSection(grid, "DATA");
-            // la méthode en une phrase (JF, 03/12) ; même calcul que skywings-fuel-planner et api_fuel_stats.php
+            // la méthode en une phrase (JF, 03/12) ; mêmes moyennes que api_fuel_stats.php (le total affiché
+            // arrondit chaque ligne de l'addition au supérieur depuis le 17/12/2026 : au plus +2 sur l'ancien total)
             lbMethod.Text = "Method: trip = distance × average burn per NM, alternate = distance from arrival to alternate × the same burn, "
                           + "reserve = average burn per hour × reserve time. Averages from Skywings flights, outliers excluded.";
             lbMethod.AutoSize = true; lbMethod.MaximumSize = new Size(440, 0); lbMethod.ForeColor = FuelTheme.Muted;
@@ -197,6 +198,7 @@ namespace FuelPlannerPlugin
             // se range dans le désordre (« Default » à gauche, libellé à droite, vu le 17/12/2026)
             foreach (Control c in grid.Controls)
                 grid.SetCellPosition(c, grid.GetPositionFromControl(c));
+            lbMessage.Visible = lbMessage.Text.Length > 0;
             ShowResult(_state.Compute(null));
             lbDataStatus.Text = "Fuel data not loaded yet.";
             SyncComputedFields();

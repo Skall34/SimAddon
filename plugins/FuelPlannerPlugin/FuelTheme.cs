@@ -27,6 +27,8 @@ namespace FuelPlannerPlugin
         public static readonly Color Bad = Color.FromArgb(255, 160, 160);
         public static readonly Color Warning = Color.FromArgb(255, 205, 120);
         public static readonly Color Line = Color.FromArgb(92, 113, 134);
+        /// <summary>Invite d'un champ vide (« optional ») : plus pâle que le texte saisi, lisible sur Field (4,6).</summary>
+        public static readonly Color Hint = Color.FromArgb(215, 215, 215);
 
         /// <summary>Rapport de contraste WCAG 2 entre deux couleurs (1 à 21 ; 4,5 minimum pour du texte).</summary>
         public static double Contrast(Color a, Color b)
