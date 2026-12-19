@@ -171,9 +171,14 @@ namespace FlightRecPlugin
                     if (missionControle != null) value = missionControle.Libelle;
                 }
                 cbMission.Text = value;
+                _missionImposee = !string.IsNullOrEmpty(cbMission.Text);
                 UpdateControleCheckboxes();
             }
         }
+        // Mission reçue de l'ACARS : verrouillée pour un vol sur réservation. Reçue vide (vol dérouté :
+        // CheckBeforeSave la retire), elle reste à choisir ici : avant le 19/12/2026, elle était vide et
+        // verrouillée, le vol ne pouvait pas être envoyé.
+        private bool _missionImposee = false;
 
         private bool IsAvionControle(string immat)
         {
@@ -297,7 +302,7 @@ namespace FlightRecPlugin
             }
             // Vol de contrôle : immat et mission verrouillées (cohérence avion/mission exigée côté serveur)
             cbImmat.Enabled = !estControle && !IsReservationLocked;
-            cbMission.Enabled = !estControle && !IsReservationLocked;
+            cbMission.Enabled = !estControle && !(IsReservationLocked && _missionImposee);
         }
 
         /// <summary>
@@ -323,6 +328,8 @@ namespace FlightRecPlugin
                 return;
             }
             UpdateControleCheckboxes();
+            // vol sur réservation : l'avion est celui du vol (combo verrouillée), le filtre ne doit pas le retirer
+            if (IsReservationLocked) return;
             try
             {
                 List<Avion> avionsHabilites = await data.FetchAvionsForMissionAsync(mission);
@@ -566,7 +573,7 @@ namespace FlightRecPlugin
                 cbImmat.Enabled = false;
                 tbDepICAO.Enabled = false;
                 tbArrICAO.Enabled = false;
-                cbMission.Enabled = false;
+                // cbMission : voir UpdateControleCheckboxes (verrouillée seulement si elle est remplie)
 
                 // Ajoutez ici d'autres champs à griser si nécessaire
             }

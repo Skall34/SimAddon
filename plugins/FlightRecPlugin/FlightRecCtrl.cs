@@ -566,7 +566,14 @@ namespace FlightRecPlugin
                                     //apply reservation data
                                     tbEndICAO.Text = reservation.ArrivalIcao;
                                     tbEndICAO.Enabled = false;
-                                    cbImmat.SelectedItem = data.avions.Where(a => a.Immat == reservation.Immat).FirstOrDefault();
+                                    Avion avionReserve = data.avions.Where(a => a.Immat == reservation.Immat).FirstOrDefault();
+                                    // une mission choisie avant a pu réduire la liste des avions sans l'avion
+                                    // réservé : il ne pouvait pas être sélectionné (19/12/2026)
+                                    if (avionReserve != null && !cbImmat.Items.Contains(avionReserve))
+                                    {
+                                        RemplirListeAvions();
+                                    }
+                                    cbImmat.SelectedItem = avionReserve;
 
                                     // Sélectionne la mission "Lignes Régulières" pour une réservation de ligne
                                     SelectMissionLignesRegulieres("CheckReservation");
@@ -574,7 +581,9 @@ namespace FlightRecPlugin
                                     //apply the reservation in the sim data manager
                                     ApplyReservation(reservation.Immat, reservation.DepartureIcao, reservation.ArrivalIcao);
 
-                                    cbMission.Enabled = false;
+                                    // mission imposée par la réservation ; jamais de mission vide verrouillée,
+                                    // le vol ne pourrait pas être envoyé (19/12/2026)
+                                    cbMission.Enabled = (cbMission.SelectedItem == null);
                                 }
                                 else
                                 {
@@ -1091,7 +1100,8 @@ namespace FlightRecPlugin
             cbNote.SelectedItem = 8;
         }
 
-        private void RemplirComboImmat()
+        /// <summary>Combo des avions : toute la flotte (sans toucher à la sélection enregistrée).</summary>
+        private void RemplirListeAvions()
         {
             // Effacez les éléments existants dans la combobox
             cbImmat.Items.Clear();
@@ -1108,7 +1118,22 @@ namespace FlightRecPlugin
                     }
                 }
                 cbImmat.DisplayMember = "visibleName";
+            }
+        }
 
+        /// <summary>Combo des missions : toutes les missions du site, sans filtre par type d'avion.</summary>
+        private void RemplirListeMissions()
+        {
+            cbMission.Items.Clear();
+            cbMission.Items.AddRange(data.missions.Where(m => !string.IsNullOrEmpty(m.Libelle)).ToArray());
+            cbMission.DisplayMember = "Libelle";
+        }
+
+        private void RemplirComboImmat()
+        {
+            RemplirListeAvions();
+            if ((data.avions != null) && (data.avions.Count > 0))
+            {
                 //pre-select the last used immat (stored as setting)
                 string lastImmat = Settings.Default.lastImmat;
                 if (lastImmat != string.Empty)
@@ -1164,11 +1189,20 @@ namespace FlightRecPlugin
 
         /// <summary>
         /// Sélectionne la mission "Lignes régulières" dans la combo mission (réservation de ligne
-        /// acceptée). Recherche d'abord Active == 2, puis par libellé ; si la mission est absente
-        /// de la liste serveur, on pose le texte brut pour qu'elle soit affichée et verrouillée.
+        /// acceptée). Recherche d'abord Active == 2, puis par libellé, dans les missions du site et
+        /// non dans la liste affichée : celle-ci a pu être réduite aux missions de l'avion choisi avant
+        /// la réservation, sans les lignes régulières. La mission restait alors vide et verrouillée
+        /// jusqu'à l'envoi du vol (JF, F-HYBN LFPO-EDDB, 19/12/2026).
+        /// Mission absente du site : rien n'est sélectionné, le pilote choisit.
         /// </summary>
         private void SelectMissionLignesRegulieres(string caller)
         {
+            // avion en attente de contrôle : le site n'accepte que la mission de contrôle, déjà posée
+            if (cbImmat.SelectedItem is Avion avion && avion.ControleAFaire == 1)
+            {
+                Logger.WriteLine(caller + ": avion " + avion.Immat + " en attente de contrôle, mission de contrôle gardée");
+                return;
+            }
             Mission m = data.missions.FirstOrDefault(x => x.Active == 2);
             if (m == null)
             {
@@ -1179,13 +1213,17 @@ namespace FlightRecPlugin
             }
             if (m != null)
             {
+                if (!cbMission.Items.Contains(m))
+                {
+                    RemplirListeMissions();
+                }
                 cbMission.SelectedItem = m;
-                Logger.WriteLine(caller + ": selected mission '" + m.Libelle + "' for regular line reservation");
+                // état réel de la combo : avant le 19/12/2026, « selected » était écrit même sans sélection
+                Logger.WriteLine(caller + ": " + (m.Equals(cbMission.SelectedItem) ? "selected mission '" : "FAILED to select mission '") + m.Libelle + "' for regular line reservation");
             }
             else
             {
-                cbMission.Text = "Lignes régulières";
-                Logger.WriteLine(caller + ": mission 'Lignes régulières' absente de la liste serveur, affichée en texte libre");
+                Logger.WriteLine(caller + ": mission 'Lignes régulières' absente de la liste serveur, mission à choisir par le pilote");
             }
         }
 
@@ -1608,9 +1646,7 @@ namespace FlightRecPlugin
                 Mission nouvelle = Mission.ApresChangementAvion(courante, selectedPlane, data.missions);
                 if (!Mission.Equals(nouvelle, courante))
                 {
-                    cbMission.Items.Clear();
-                    cbMission.Items.AddRange(data.missions.Where(m => !string.IsNullOrEmpty(m.Libelle)).ToArray());
-                    cbMission.DisplayMember = "Libelle";
+                    RemplirListeMissions();
                     cbMission.SelectedItem = nouvelle;
                     Logger.WriteLine("Avion " + selectedPlane.Immat + " sans vol de contrôle : mission remise à '" + (nouvelle != null ? nouvelle.Libelle : "") + "'");
                 }
@@ -2094,12 +2130,17 @@ namespace FlightRecPlugin
                 currentPlane = selectedPlane;
 
                 //filtrer les missions proposées selon le type de l'avion choisi
-                if (cbMission.Enabled && !updatingImmatFromMission)
+                //(pas avec une réservation acceptée : avion et mission sont imposés par la ligne)
+                if (cbMission.Enabled && !updatingImmatFromMission && reservationStatus != ReservationMgr.ReservationStatus.Accepted)
                 {
                     try
                     {
                         List<Mission> missionsFiltrees = await data.FetchMissionsForTypeAsync(selectedPlane.Type);
-                        if (missionsFiltrees != null && missionsFiltrees.Count > 0)
+                        // Pendant l'attente du site, un autre avion a pu être choisi (par le pilote ou par la
+                        // réservation) : cette réponse ne le concerne pas, il a son propre appel (19/12/2026).
+                        if (!selectedPlane.Equals(cbImmat.SelectedItem as Avion)) return;
+                        if (missionsFiltrees != null && missionsFiltrees.Count > 0
+                            && reservationStatus != ReservationMgr.ReservationStatus.Accepted)
                         {
                             // conserve la mission courante si elle est toujours proposée pour ce type d'avion
                             Mission currentMission = cbMission.SelectedItem as Mission;
@@ -2550,7 +2591,8 @@ namespace FlightRecPlugin
                 }
 
                 //filtrer les avions proposés selon la mission choisie (api_getFlotte.php?mission=...)
-                if (cbImmat.Enabled)
+                //(pas avec une réservation acceptée : l'avion est imposé par la ligne)
+                if (cbImmat.Enabled && reservationStatus != ReservationMgr.ReservationStatus.Accepted)
                 {
                     await FiltrerAvionsParMissionAsync(selectedMission.Libelle);
                 }
@@ -2569,6 +2611,10 @@ namespace FlightRecPlugin
             {
                 List<Avion> avionsHabilites = await data.FetchAvionsForMissionAsync(missionLibelle);
                 if (avionsHabilites == null) return; //erreur réseau : on garde la liste courante
+                // réservation acceptée pendant l'attente du site : l'avion réservé ne doit pas être retiré
+                if (reservationStatus == ReservationMgr.ReservationStatus.Accepted) return;
+                // une autre mission a été choisie pendant l'attente : elle a son propre appel (19/12/2026)
+                if (cbMission.SelectedItem is Mission choisie && choisie.Libelle != missionLibelle) return;
                 // les avions de la flotte, pas des copies : la fin de réservation et le
                 // rafraîchissement doivent atteindre ce qui est affiché (08/12/2026)
                 avionsHabilites = data.AvionsDeLaFlotte(avionsHabilites);
