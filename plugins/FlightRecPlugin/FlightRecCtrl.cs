@@ -519,7 +519,9 @@ namespace FlightRecPlugin
             return result;
         }
 
-        private void checkReservation()
+        // async seulement pour relire la flotte quand l'avion réservé n'y est pas (rare) ; sinon tout se
+        // passe dans l'appel, comme avant. checkingReservation reste vrai pendant l'attente du site.
+        private async void checkReservation()
         {
 
             if (!checkingReservation)
@@ -549,6 +551,7 @@ namespace FlightRecPlugin
                                 Logger.WriteLine("CheckReservation: local airport matches reservation departure");
                                 //plane is reserved, ask if user wants to apply reservation data
                                 Logger.WriteLine("CheckReservation: reservation found for callsign " + Settings.Default.callsign);
+                                Avion avionReserve = await data.TrouverAvionOuRelireFlotte(reservation.Immat);
                                 string message = "A reservation has been found for callsign " + Settings.Default.callsign + ":\n" +
                                     "Departure: " + reservation.DepartureIcao + "\n" +
                                     "Arrival: " + reservation.ArrivalIcao + "\n" +
@@ -566,7 +569,6 @@ namespace FlightRecPlugin
                                     //apply reservation data
                                     tbEndICAO.Text = reservation.ArrivalIcao;
                                     tbEndICAO.Enabled = false;
-                                    Avion avionReserve = data.avions.Where(a => a.Immat == reservation.Immat).FirstOrDefault();
                                     // une mission choisie avant a pu réduire la liste des avions sans l'avion
                                     // réservé : il ne pouvait pas être sélectionné (19/12/2026)
                                     if (avionReserve != null && !cbImmat.Items.Contains(avionReserve))
@@ -2193,7 +2195,9 @@ namespace FlightRecPlugin
 
         private void engineStopTimer_Tick(object sender, EventArgs e)
         {
-            cbImmat.Enabled = true;
+            // réservation : l'avion du vol reste verrouillé, un coup de molette pouvait le changer avant
+            // l'envoi (JF, 19/12/2026) ; sans avion choisi, la liste reste modifiable
+            cbImmat.Enabled = reservationStatus != ReservationMgr.ReservationStatus.Accepted || cbImmat.SelectedItem == null;
             tbEndICAO.Enabled = true;
             //stop this timer
             engineStopTimer.Stop();

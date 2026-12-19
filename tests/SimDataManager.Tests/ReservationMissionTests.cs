@@ -589,5 +589,63 @@ static class ReservationMissionTests
                     "mission à l'ouverture='" + avant + "' modifiable=" + modifiable + ", choix='" + apres + "', envois=" + b.Site.Nb("api_import_vol_direct") + ", restants=" + restants + ", messages=" + string.Join(" | ", b.Messages));
             }
         });
+
+        // ---- Demandes de JF du 19/12/2026 : avion verrouillé après l'arrêt des moteurs, flotte rechargée ----
+
+        Cas("46w", "réservation : avion toujours verrouillé après l'arrêt des moteurs, et après un reset sans annulation", b =>
+        {
+            b.Reservation(); b.Voler(52.36, 13.50);
+            string arret = b.EtatVol + "/" + b.Immat + "/" + b.CbImmat.Enabled;
+            b.Reponse = DialogResult.No; Reset(b);
+            return (arret == "ended/F-TSTL/False" && b.Immat == "F-TSTL" && !b.CbImmat.Enabled, "après l'arrêt=" + arret + ", après reset : " + b.Etat);
+        });
+        Cas("46x", "sans réservation : avion modifiable après l'arrêt des moteurs, comme avant", b =>
+        {
+            b.Reponse = DialogResult.No; // réservation refusée
+            b.Reservation();
+            b.Voler(52.36, 13.50);
+            return (b.EtatVol == "ended" && b.Immat == "F-TSTA" && b.CbImmat.Enabled, "état=" + b.EtatVol + " " + b.Etat);
+        });
+        Cas("46y", "avion réservé ajouté sur le site après le lancement : flotte rechargée, avion posé, vol complet enregistré", b =>
+        {
+            int avant = b.Data.avions.Count;
+            b.Site.SansAvionReserve = false;
+            b.Reservation();
+            Attendre(() => b.Immat == "F-TSTL", 3000);
+            string pose = b.Etat; bool ok = b.Immat == "F-TSTL" && !b.CbImmat.Enabled && b.CbMission.Text == LR && !b.CbMission.Enabled && b.Site.Nb("api_consume_reservation") == 1;
+            b.Voler(52.36, 13.50);
+            string carnet = File.Exists(b.Carnet) ? File.ReadAllText(b.Carnet) : "";
+            return (avant == 2 && ok && b.Data.avions.Count == 3 && b.EtatVol == "ended" && carnet.Contains("\"immatriculation\":\"F-TSTL\""),
+                pose + ", flotte " + avant + " -> " + b.Data.avions.Count + ", consommée=" + b.Site.Nb("api_consume_reservation") + ", état=" + b.EtatVol + ", carnet " + (carnet.Contains("F-TSTL") ? "ok" : "sans l'avion"));
+        }, s => s.SansAvionReserve = true);
+        Cas("46z", "moteurs démarrés pendant le rechargement de la flotte : avion et mission posés, vol en cours, une seule question", b =>
+        {
+            b.Site.SansAvionReserve = false;
+            b.Site.Delai = c => c.Contains("api_getFlotte") ? 900 : 0;
+            b.Reservation();
+            bool pasEncore = b.Immat != "F-TSTL";
+            b.Poser("startDisabled", 0);
+            for (int i = 0; i < 60; i++) b.Tick(true, true, 48.72, 2.37); // dont un tick n° 50 : nouvelle vérification ignorée
+            Attendre(() => b.Immat == "F-TSTL", 4000);
+            b.Tick(true, true, 48.72, 2.37);
+            int questions = b.Messages.Count(m => m.StartsWith("Reservation found"));
+            return (pasEncore && b.EtatVol == "taxiing" && b.Immat == "F-TSTL" && !b.CbImmat.Enabled && b.CbMission.Text == LR && !b.CbMission.Enabled && questions == 1,
+                "rechargement en cours au démarrage=" + pasEncore + ", état=" + b.EtatVol + " " + b.Etat + ", questions=" + questions);
+        }, s => s.SansAvionReserve = true);
+        Cas("46aa", "avion réservé toujours introuvable après rechargement : avion à choisir, jamais vide et verrouillé, un seul rechargement", b =>
+        {
+            b.Reservation();
+            Attendre(() => b.CbMission.Text == LR, 3000);
+            string pose = b.Etat; bool ok = b.Immat == "" && b.CbImmat.Enabled;
+            for (int i = 0; i < 120; i++) b.Tick(false, true, 48.72, 2.37);
+            Attendre(() => false, 300);
+            typeof(FlightRecCtrl).GetMethod("engineStopTimer_Tick", I).Invoke(b.Ctrl, new object[] { null, EventArgs.Empty });
+            return (ok && b.CbImmat.Enabled && b.Site.Nb("api_getFlotte") == 2, pose + ", lectures de la flotte=" + b.Site.Nb("api_getFlotte") + " (lancement + 1)");
+        }, s => s.SansAvionReserve = true);
+        Cas("46ab", "avion réservé déjà connu : flotte pas rechargée", b =>
+        {
+            b.Reservation();
+            return (b.Immat == "F-TSTL" && b.Site.Nb("api_getFlotte") == 1, "lectures de la flotte=" + b.Site.Nb("api_getFlotte") + " (lancement)");
+        });
     }
 }

@@ -516,6 +516,33 @@ namespace SimDataManager
         }
 
         /// <summary>
+        /// Avion de la flotte ; s'il n'y est pas (ajouté sur le site pendant que SimAddon tourne), la
+        /// flotte est relue une fois et les avions inconnus y sont ajoutés (les autres ne changent pas :
+        /// c'est le rôle de UpdatePlaneFromSheet). Rend null s'il est introuvable ou si le site ne
+        /// répond pas. Avant le 19/12/2026, la réservation d'un tel avion laissait le vol sans avion.
+        /// </summary>
+        public async Task<Avion> TrouverAvionOuRelireFlotte(string immat)
+        {
+            Avion connu = avions.Find(a => a.Immat == immat);
+            if (connu != null || string.IsNullOrEmpty(immat)) return connu;
+            try
+            {
+                Logger.WriteLine("Avion " + immat + " absent de la flotte chargée : flotte relue sur le site");
+                foreach (Avion lu in await Avion.FetchAvionsFromSheet(httpClient, BASERURL, sessionToken))
+                {
+                    if (lu.Immat != null && !avions.Exists(a => a.Immat == lu.Immat)) avions.Add(lu);
+                }
+                connu = avions.Find(a => a.Immat == immat);
+                Logger.WriteLine("Avion " + immat + (connu != null ? " ajouté à la flotte" : " introuvable sur le site"));
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine("TrouverAvionOuRelireFlotte: " + ex.Message);
+            }
+            return connu;
+        }
+
+        /// <summary>
         /// Avions lus sur le site (liste filtrée par mission) remplacés par ceux de la flotte de
         /// SimAddon, qui reprennent l'état lu. Sans cela, la liste de l'ACARS affichait des copies
         /// que ni la fin de réservation ni le rafraîchissement ne mettaient à jour : avion resté
