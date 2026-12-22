@@ -57,6 +57,7 @@ static class Tests
                 {
                     Console.WriteLine();
                     Console.WriteLine($"FAIL — CHIEN DE GARDE : aucun test depuis {silence} s, la suite est bloquée après : {_dernierTest}");
+                    DiagFenetres.Ecrire("état au moment du blocage");
                     Console.Out.Flush();
                     Environment.Exit(3);
                 }

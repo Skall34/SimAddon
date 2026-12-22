@@ -447,6 +447,8 @@ static class FuelInterfaceTests
         finally
         {
             // repères (22/12/2026) : la CI GitHub s'est bloquée ici, juste après le dernier test de la section 26
+            DiagFenetres.Marquer();
+            DiagFenetres.Ecrire("section 26, avant la fermeture de la fenêtre");
             Console.WriteLine("  ..   section 26 : fermeture de la fenêtre");
             form?.Close();
             Console.WriteLine("  ..   section 26 : fenêtre fermée, libération");
