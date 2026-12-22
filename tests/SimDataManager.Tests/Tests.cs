@@ -29,11 +29,42 @@ using SimDataManager;
 static class Tests
 {
     static int _fails = 0, _total = 0;
+    static long _dernierProgres = Environment.TickCount64;
+    static string _dernierTest = "(aucun)";
     static void Check(bool cond, string label)
     {
         _total++;
         Console.WriteLine((cond ? "  ok   " : "  FAIL ") + label);
         if (!cond) _fails++;
+        _dernierTest = label;
+        _dernierProgres = Environment.TickCount64;
+    }
+
+    /// <summary>
+    /// Chien de garde (22/12/2026) : la CI GitHub est restée bloquée 6 h sur un test d'interface sans rien dire.
+    /// Si aucun test n'a rendu de résultat depuis 3 minutes (la plus longue section reste sous une minute),
+    /// on écrit le dernier test passé et on sort en échec : un blocage devient un rouge localisé en 3 minutes.
+    /// </summary>
+    static void DemarrerChienDeGarde()
+    {
+        var th = new Thread(() =>
+        {
+            while (true)
+            {
+                Thread.Sleep(5000);
+                long silence = (Environment.TickCount64 - Interlocked.Read(ref _dernierProgres)) / 1000;
+                if (silence > 180)
+                {
+                    Console.WriteLine();
+                    Console.WriteLine($"FAIL — CHIEN DE GARDE : aucun test depuis {silence} s, la suite est bloquée après : {_dernierTest}");
+                    Console.Out.Flush();
+                    Environment.Exit(3);
+                }
+            }
+        });
+        th.IsBackground = true;
+        th.Name = "chien de garde";
+        th.Start();
     }
 
     // ---------------------------------------------------------------- LocalPlanesDB
@@ -424,6 +455,7 @@ static class Tests
 
     static int Main()
     {
+        DemarrerChienDeGarde();
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
         if (Environment.GetEnvironmentVariable("SIMADDON_SECTION_47_SEULE") == "1")
         {

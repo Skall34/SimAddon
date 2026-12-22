@@ -446,9 +446,14 @@ static class FuelInterfaceTests
         }
         finally
         {
+            // repères (22/12/2026) : la CI GitHub s'est bloquée ici, juste après le dernier test de la section 26
+            Console.WriteLine("  ..   section 26 : fermeture de la fenêtre");
             form?.Close();
+            Console.WriteLine("  ..   section 26 : fenêtre fermée, libération");
             form?.Dispose();
+            Console.WriteLine("  ..   section 26 : fenêtre libérée, nettoyage du dossier");
             try { Directory.Delete(dir, true); } catch { }
+            Console.WriteLine("  ..   section 26 : terminée");
         }
     }
 }
