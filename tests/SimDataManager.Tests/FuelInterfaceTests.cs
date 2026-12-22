@@ -321,6 +321,16 @@ static class FuelInterfaceTests
         }
     }
 
+    static void CouperAutoCompletion(Control racine)
+    {
+        foreach (Control c in racine.Controls)
+        {
+            if (c is ComboBox cb) cb.AutoCompleteMode = AutoCompleteMode.None;
+            if (c is TextBox tb) tb.AutoCompleteMode = AutoCompleteMode.None;
+            CouperAutoCompletion(c);
+        }
+    }
+
     static void Pump(int ms = 200)
     {
         var sw = Stopwatch.StartNew();
@@ -448,6 +458,9 @@ static class FuelInterfaceTests
         {
             // repères (22/12/2026) : la CI GitHub s'est bloquée ici, juste après le dernier test de la section 26
             DiagFenetres.Marquer();
+            // précaution (22/12/2026) : l'auto-complétion de la liste des avions (COM du shell Windows) est coupée,
+            // et les messages en attente traités, avant de fermer la fenêtre
+            try { if (form != null) { CouperAutoCompletion(form); Pump(100); } } catch { }
             DiagFenetres.Ecrire("section 26, avant la fermeture de la fenêtre");
             Console.WriteLine("  ..   section 26 : fermeture de la fenêtre");
             form?.Close();

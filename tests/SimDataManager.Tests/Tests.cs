@@ -457,6 +457,7 @@ static class Tests
     static int Main()
     {
         DemarrerChienDeGarde();
+        DiagFenetres.DesactiverSaisieWindows();
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
         if (Environment.GetEnvironmentVariable("SIMADDON_SECTION_47_SEULE") == "1")
         {
