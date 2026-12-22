@@ -425,6 +425,13 @@ static class Tests
     static int Main()
     {
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
+        if (Environment.GetEnvironmentVariable("SIMADDON_SECTION_47_SEULE") == "1")
+        {
+            // essai rapide de la section 47 (testeur) : ne remplace pas la suite complète du hook pre-push
+            VolNormalNonRegressionTests.Run(Check);
+            Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK (section 47 seule)" : $"FAIL — {_fails}/{_total} en echec (section 47 seule)");
+            return _fails == 0 ? 0 : 1;
+        }
         LocalPlanesDBTests();
         SimDataBridgeTests();
         FlightEventsTests();
@@ -447,6 +454,7 @@ static class Tests
         VolControleEnchaineTests.Run(Check);
         FuelDegagementTests.Run(Check);
         ReservationMissionTests.Run(Check);
+        VolNormalNonRegressionTests.Run(Check);
         Console.WriteLine();
         Console.WriteLine(_fails == 0 ? $"PASS — {_total}/{_total} tests OK" : $"FAIL — {_fails}/{_total} en echec");
         return _fails == 0 ? 0 : 1;

@@ -38,11 +38,20 @@ static class ReservationMissionTests
     }
 
     /// <summary>Faux site : réponse et délai selon le chemin demandé ; garde les requêtes reçues.</summary>
-    sealed class FauxSite : IDisposable
+    internal sealed class FauxSite : IDisposable
     {
         readonly TcpListener _l = new TcpListener(IPAddress.Loopback, 0);
         readonly List<string> _recues = new List<string>();
+        readonly List<string> _corps = new List<string>();
         public Func<string, int> Delai = _ => 0;
+        // Ajouts du testeur (22/12/2026, section 47) : code HTTP et corps imposés par chemin, corps reçus.
+        public Func<string, int> Code = _ => 200;
+        public Func<string, string> Reponse = _ => null; // corps de remplacement (null = celui de Corps())
+        /// <summary>Corps (champs du formulaire) reçus pour les requêtes dont le chemin contient <paramref name="morceau"/>, dans l'ordre d'arrivée.</summary>
+        public List<string> Recus(string morceau)
+        {
+            lock (_recues) return _corps.Where(c => c.Substring(0, c.IndexOf('\n')).Contains(morceau)).Select(c => c.Substring(c.IndexOf('\n') + 1)).ToList();
+        }
         public bool LigneReguliereConnue = true;
         public bool SansAvionReserve = false; // F-TSTL absent de api_getFlotte (retiré, inactif...)
         public int Controle = 0; // controle_a_faire de l'avion réservé
@@ -120,7 +129,7 @@ static class ReservationMissionTests
                 using (var s = c.GetStream())
                 {
                     s.ReadTimeout = 3000;
-                    var buf = new byte[262144]; int n = 0; string chemin;
+                    var buf = new byte[262144]; int n = 0; string chemin, recu;
                     while (true)
                     {
                         int r = s.Read(buf, n, buf.Length - n); if (r <= 0) return; n += r;
@@ -131,12 +140,14 @@ static class ReservationMissionTests
                         foreach (var ligne in txt.Substring(0, h).Split("\r\n"))
                             if (ligne.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                                 len = int.Parse(ligne.Substring(15).Trim());
-                        if (n >= h + 4 + len) { chemin = txt.Split(' ')[1]; break; }
+                        if (n >= h + 4 + len) { chemin = txt.Split(' ')[1]; recu = WebUtility.UrlDecode(txt.Substring(h + 4)); break; }
                     }
+                    lock (_recues) _corps.Add(chemin + "\n" + recu);
                     int attente = Delai(chemin);
                     if (attente > 0) Thread.Sleep(attente);
-                    var corps = Encoding.UTF8.GetBytes(Corps(chemin));
-                    var rep = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + corps.Length + "\r\nConnection: close\r\n\r\n");
+                    int code = Code(chemin);
+                    var corps = Encoding.UTF8.GetBytes(Reponse(chemin) ?? Corps(chemin));
+                    var rep = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " X\r\nContent-Type: application/json\r\nContent-Length: " + corps.Length + "\r\nConnection: close\r\n\r\n");
                     s.Write(rep, 0, rep.Length);
                     s.Write(corps, 0, corps.Length);
                     lock (_recues) _recues.Add(chemin);
@@ -147,7 +158,7 @@ static class ReservationMissionTests
         public void Dispose() { _fin = true; try { _l.Stop(); } catch { } }
     }
 
-    static bool Attendre(Func<bool> cond, int ms)
+    internal static bool Attendre(Func<bool> cond, int ms)
     {
         var limite = DateTime.Now.AddMilliseconds(ms);
         while (DateTime.Now < limite) { if (cond()) return true; Application.DoEvents(); Thread.Sleep(10); }
@@ -177,7 +188,7 @@ static class ReservationMissionTests
     }
 
     /// <summary>Vrai FlightRecCtrl lancé comme dans SimAddon : données du site, puis init().</summary>
-    sealed class Banc : IDisposable
+    internal sealed class Banc : IDisposable
     {
         public readonly FauxSite Site = new FauxSite();
         public readonly FlightRecCtrl Ctrl; public readonly ComboBox CbMission, CbImmat; public readonly simData Data;
@@ -190,7 +201,7 @@ static class ReservationMissionTests
         readonly int _portPont; readonly UdpClient _xplane = new UdpClient();
         int _compteur = 0;
 
-        public Banc(Action<FauxSite> site = null)
+        public Banc(Action<FauxSite> site = null, bool chargerFlotte = true)
         {
             site?.Invoke(Site);
             _tmp = Path.Combine(Path.GetTempPath(), "simaddon-tests-46-" + Guid.NewGuid().ToString("N"));
@@ -216,7 +227,7 @@ static class ReservationMissionTests
             _f.Controls.Add(Ctrl);
             _f.Show();
             Ui();
-            var avions = Task.Run(() => Avion.FetchAvionsFromSheet(new System.Net.Http.HttpClient(), url, "jeton-test")).Result;
+            var avions = chargerFlotte ? Task.Run(() => Avion.FetchAvionsFromSheet(new System.Net.Http.HttpClient(), url, "jeton-test")).Result : new List<Avion>();
             var missions = Task.Run(() => Mission.FetchMissionsFromSheet(new System.Net.Http.HttpClient(), url, "jeton-test")).Result;
             Data.avions.AddRange(avions);
             Data.missions.AddRange(missions);
@@ -289,13 +300,14 @@ static class ReservationMissionTests
             Attendre(() => false, 400); // réponses du site et suites des await
         }
         /// <summary>Démarrage, décollage, atterrissage, arrêt des moteurs (confirmé par le minuteur).</summary>
-        public void Voler(double latArrivee, double lonArrivee)
+        public void Voler(double latArrivee, double lonArrivee, Action enVol = null)
         {
             _compteur = 1;
             Poser("startDisabled", 0);
             Tick(true, true, 48.72, 2.37);
             Tick(true, true, 48.72, 2.37);
             Tick(true, false, 49.0, 3.0);
+            enVol?.Invoke(); // ce que le test fait en plein vol (section 47)
             Poser("_airborn", DateTime.Now.AddMinutes(-90)); // rebond ignoré sous 30 s
             Tick(true, true, latArrivee, lonArrivee);
             Tick(false, true, latArrivee, lonArrivee);
