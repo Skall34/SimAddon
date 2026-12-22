@@ -25,6 +25,24 @@ static class DiagFenetres
 
     public static void Marquer() { FilSuivi = GetCurrentThreadId(); }
 
+    /// <summary>Appelé quand une exception de fenêtre est interceptée (Tests.cs : écrit un test en échec).</summary>
+    public static Action<string> Echec;
+
+    /// <summary>
+    /// À appeler au début de chaque fil de test qui crée des fenêtres (le gestionnaire est propre au fil).
+    /// Sans lui, une exception levée pendant le traitement d'un message de fenêtre ouvre la boîte « Microsoft .NET »
+    /// de WinForms, qui attend un clic : sur la CI, c'était le blocage de 6 h de la section 26 (journal du 22/12/2026).
+    /// </summary>
+    public static void SurveillerFil()
+    {
+        System.Windows.Forms.Application.ThreadException += (s, e) =>
+        {
+            string texte = "exception de fenêtre interceptée (aurait ouvert la boîte « Microsoft .NET ») : " + e.Exception;
+            Console.WriteLine("  ..   [diag] " + texte);
+            Echec?.Invoke(texte);
+        };
+    }
+
     [DllImport("imm32.dll")] static extern bool ImmDisableIME(uint idThread);
     [DllImport("imm32.dll")] static extern bool ImmDisableTextFrameService(uint idThread);
 

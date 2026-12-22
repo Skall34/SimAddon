@@ -29,6 +29,7 @@ static class FuelInterfaceTests
         {
             try
             {
+                DiagFenetres.SurveillerFil();
                 WindowsFormsSynchronizationContext.AutoInstall = false;
                 Body();
             }
@@ -52,6 +53,7 @@ static class FuelInterfaceTests
             {
                 // Application.Run(new Form1()) installe ce contexte ; ici, sans boucle de messages, il faut le poser
                 // (02/12/2026 : sans lui, la suite d'un await revenait sur le fil du réseau)
+                DiagFenetres.SurveillerFil();
                 _ctx27 = new WindowsFormsSynchronizationContext();
                 SynchronizationContext.SetSynchronizationContext(_ctx27);
                 Control.CheckForIllegalCrossThreadCalls = true;

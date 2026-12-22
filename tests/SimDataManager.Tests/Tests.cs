@@ -458,6 +458,7 @@ static class Tests
     {
         DemarrerChienDeGarde();
         DiagFenetres.DesactiverSaisieWindows();
+        DiagFenetres.Echec = texte => Check(false, texte);
         // Une exception levée dans le traitement d'un message de fenêtre (fermeture d'un formulaire, peinture...) ouvre la
         // boîte « Microsoft .NET » de WinForms et attend un clic que personne ne donne sur la CI (diagnostic du 22/12/2026 :
         // c'était le blocage de la section 26). On la fait remonter : elle est écrite dans le journal et la suite s'arrête.
