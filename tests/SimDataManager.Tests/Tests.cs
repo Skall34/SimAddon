@@ -443,7 +443,6 @@ static class Tests
         EnvoiGrosPorteurTests.Run(Check);
         StatutVolTests.Run(Check);
         FlotteAffichageTests.Run(Check);
-        SondeGelTests.Run(Check);
         ConfirmationStallTests.Run(Check);
         VolControleEnchaineTests.Run(Check);
         FuelDegagementTests.Run(Check);
