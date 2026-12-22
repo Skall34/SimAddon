@@ -458,6 +458,17 @@ static class Tests
     {
         DemarrerChienDeGarde();
         DiagFenetres.DesactiverSaisieWindows();
+        // Une exception levée dans le traitement d'un message de fenêtre (fermeture d'un formulaire, peinture...) ouvre la
+        // boîte « Microsoft .NET » de WinForms et attend un clic que personne ne donne sur la CI (diagnostic du 22/12/2026 :
+        // c'était le blocage de la section 26). On la fait remonter : elle est écrite dans le journal et la suite s'arrête.
+        System.Windows.Forms.Application.SetUnhandledExceptionMode(System.Windows.Forms.UnhandledExceptionMode.ThrowException);
+        AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+        {
+            Console.WriteLine();
+            Console.WriteLine("FAIL — EXCEPTION NON GÉRÉE (dernier test passé : " + _dernierTest + ") : " + e.ExceptionObject);
+            Console.Out.Flush();
+            Environment.Exit(4);
+        };
         Console.WriteLine("Tests SimAddon (poc/simbridge-client) — port UDP de test : " + TestPort);
         if (Environment.GetEnvironmentVariable("SIMADDON_SECTION_47_SEULE") == "1")
         {
