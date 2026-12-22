@@ -404,6 +404,7 @@ N|TST Twin O'tter|2633|45|L|4763.19|211.94|4975.14|4976|null|1
         {
             try
             {
+                DiagFenetres.SurveillerFil();
                 WindowsFormsSynchronizationContext.AutoInstall = true;
                 body();
             }

@@ -43,21 +43,6 @@ static class DiagFenetres
         };
     }
 
-    [DllImport("imm32.dll")] static extern bool ImmDisableIME(uint idThread);
-    [DllImport("imm32.dll")] static extern bool ImmDisableTextFrameService(uint idThread);
-
-    /// <summary>
-    /// Précaution des tests (22/12/2026) : coupe l'IME et le service de saisie de Windows (TSF, fenêtres « Default IME »
-    /// et « MSCTFIME UI ») pour tous les fils du processus de test, à appeler avant la première fenêtre. Ils font des
-    /// échanges de messages entre fils et entre processus à la fermeture d'une fenêtre ; sur la CI, la fermeture de la
-    /// fenêtre de la section 26 s'est bloquée une fois sur deux. Sans effet sur SimAddon (le processus de test seul).
-    /// </summary>
-    public static void DesactiverSaisieWindows()
-    {
-        try { ImmDisableIME(0xFFFFFFFF); ImmDisableTextFrameService(0xFFFFFFFF); }
-        catch (Exception ex) { Console.WriteLine("  ..   saisie Windows non désactivée : " + ex.Message); }
-    }
-
     public static void Ecrire(string titre)
     {
         try

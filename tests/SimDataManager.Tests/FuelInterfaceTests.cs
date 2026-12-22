@@ -24,21 +24,11 @@ static class FuelInterfaceTests
     public static void Run(Action<bool, string> check)
     {
         Check = check;
-        Exception error = null;
-        var th = new Thread(() =>
-        {
-            try
-            {
-                DiagFenetres.SurveillerFil();
-                WindowsFormsSynchronizationContext.AutoInstall = false;
-                Body();
-            }
-            catch (Exception ex) { error = ex; }
-        });
-        th.SetApartmentState(ApartmentState.STA);
-        th.Start();
-        th.Join();
-        Check(error == null, "tests de l'interface Fuel sans exception" + (error != null ? " : " + error : ""));
+        // 22/12/2026 : la section 26 tournait sans contexte de synchronisation WinForms (AutoInstall = false) : la suite d'un
+        // await revenait sur un fil du pool, qui touchait les contrôles pendant que le test fermait la fenêtre. Sur la CI,
+        // une fois sur deux : « Dispose() cannot be called while doing CreateHandle() » et la boîte « Microsoft .NET »
+        // qui attend un clic, d'où 6 h de blocage. Comme SimAddon (Application.Run) et la section 27 : contexte installé.
+        RunSta(Body, "tests de l'interface Fuel sans exception");
         RunSta(NonRegressionBody, "section 27 sans exception");
     }
 
@@ -323,16 +313,6 @@ static class FuelInterfaceTests
         }
     }
 
-    static void CouperAutoCompletion(Control racine)
-    {
-        foreach (Control c in racine.Controls)
-        {
-            if (c is ComboBox cb) cb.AutoCompleteMode = AutoCompleteMode.None;
-            if (c is TextBox tb) tb.AutoCompleteMode = AutoCompleteMode.None;
-            CouperAutoCompletion(c);
-        }
-    }
-
     static void Pump(int ms = 200)
     {
         var sw = Stopwatch.StartNew();
@@ -367,13 +347,13 @@ static class FuelInterfaceTests
             TabPage fuelPage = ctrl.registerPage();
             tabs.TabPages.Add(fuelPage);
             form.Show();
-            Pump();
+            Pump27();
             var data = (SimDataManager.simData)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(SimDataManager.simData));
             ctrl.init(ref data);
 
             // ouverture de l'onglet, site lent (première fois)
             tabs.SelectedTab = fuelPage;
-            Pump();
+            Pump27();
             var lbDataStatus = Field<Label>(ctrl, "lbDataStatus");
             var lbMessage = Field<Label>(ctrl, "lbMessage");
             Check(calls == 1 && lbDataStatus.Text.Contains("Downloading", StringComparison.OrdinalIgnoreCase),
@@ -383,18 +363,18 @@ static class FuelInterfaceTests
             // le pilote saisit pendant l'attente : le message ne doit pas redevenir « No fuel data »
             Field<TextBox>(ctrl, "tbDeparture").Text = "LFPG";
             Field<NumericUpDown>(ctrl, "nudReserve").Value = 45;
-            Pump(50);
+            Pump27(50);
             Check(lbMessage.Text.Contains("Downloading", StringComparison.OrdinalIgnoreCase) && lbDataStatus.Text.Contains("Downloading", StringComparison.OrdinalIgnoreCase),
                   "saisie pendant le téléchargement : toujours « Downloading » (« " + lbMessage.Text + " »)");
             tcs.SetResult(FuelTesteurTests.PhpPayload);
-            Pump();
+            Pump27();
             Check(lbDataStatus.Text.StartsWith("Fuel data of") && !lbMessage.Text.Contains("Downloading"),
                   "réponse reçue : date des données affichée, plus de « Downloading » (« " + lbDataStatus.Text + " »)");
 
             // un calcul complet pour remplir tous les libellés
             ctrl.ManageSimEvent(null, new SimEventArg { reason = SimEventArg.EventType.SETAIRCRAFT, value = "TST A320" });
             Field<NumericUpDown>(ctrl, "nudDistance").Value = 300;
-            Pump(50);
+            Pump27(50);
             Check(Field<Label>(ctrl, "lbTotal").Text.EndsWith(" kg") && Field<Label>(ctrl, "lbTotal").Text != "-", "calcul affiché (" + Field<Label>(ctrl, "lbTotal").Text + ")");
 
             // lisibilité : tout texte doit se détacher de son fond (WCAG : 4,5 minimum)
@@ -438,11 +418,11 @@ static class FuelInterfaceTests
             var cbUnit = Field<ComboBox>(ctrl, "cbUnit");
             Check(!nudDensity.Visible, "unité kg : densité masquée (inutile)");
             cbUnit.SelectedIndex = cbUnit.Items.Count - 1; // gallons
-            Pump(50);
+            Pump27(50);
             Check(nudDensity.Visible && nudDensity.Enabled, "unité en volume : densité affichée et modifiable");
             Check(Field<Label>(ctrl, "lbTotal").Text.EndsWith(" gal") || Field<Label>(ctrl, "lbTotal").Text.Contains("gal"), "total converti en gallons (" + Field<Label>(ctrl, "lbTotal").Text + ")");
             cbUnit.SelectedIndex = 0;
-            Pump(50);
+            Pump27(50);
             Check(!nudDensity.Visible, "retour au kg : densité de nouveau masquée");
 
             // tout tient dans la largeur de la fenêtre compacte de SimAddon
@@ -460,9 +440,7 @@ static class FuelInterfaceTests
         {
             // repères (22/12/2026) : la CI GitHub s'est bloquée ici, juste après le dernier test de la section 26
             DiagFenetres.Marquer();
-            // précaution (22/12/2026) : l'auto-complétion de la liste des avions (COM du shell Windows) est coupée,
-            // et les messages en attente traités, avant de fermer la fenêtre
-            try { if (form != null) { CouperAutoCompletion(form); Pump(100); } } catch { }
+            try { if (form != null) Pump27(100); } catch { }
             DiagFenetres.Ecrire("section 26, avant la fermeture de la fenêtre");
             Console.WriteLine("  ..   section 26 : fermeture de la fenêtre");
             form?.Close();

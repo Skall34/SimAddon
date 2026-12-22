@@ -217,6 +217,7 @@ static class FuelDegagementTests
         {
             try
             {
+                DiagFenetres.SurveillerFil();
                 _ctx = new WindowsFormsSynchronizationContext();
                 SynchronizationContext.SetSynchronizationContext(_ctx);
                 Control.CheckForIllegalCrossThreadCalls = true;

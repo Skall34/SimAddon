@@ -504,6 +504,7 @@ static class FuelPlannerTests
         {
             try
             {
+                DiagFenetres.SurveillerFil();
                 System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
                 body();
             }
